@@ -6,6 +6,7 @@ import { groundMaterial, roofMaterial, wallMaterial, waterMaterial, farMaterial,
 import { Vegetation } from './vegetation.js';
 import { Physics, R } from './physics.js';
 import { buildRoads, trafficSigns, trafficLight, railways, powerLines, fences } from './roads.js';
+import { buildHouses } from './house.js';
 import { Parked } from './cars.js';
 import { makeCar, SHINY } from './carmodel.js';
 import { inst, furniture, LIGHTS, ballTexture, crateTexture } from './props.js';
@@ -36,7 +37,7 @@ class App {
     this.world = new World(); await this.world.load(p => bar(p * .5));
     say('Lade Luftbilder und Texturen …'); await this.textures(p => bar(.5 + p * .3));
     say('Baue Starrkirch-Wil auf …'); await new Promise(f => setTimeout(f, 20));
-    this.sky(); this.terrain(); this.buildings(); this.water(); furniture(this.world, this.scene); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
+    this.sky(); this.terrain(); this.buildings(); this.water(); this.houses = buildHouses(this.world, this.scene, Q, this.photo()); U.balc.value = 150 * this.houses.k; furniture(this.world, this.scene, this.houses); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst, this.houses); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene, this.houses); this.houses.finish(); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
     this.veg = new Vegetation(this.world, this.tex, this.scene, r, Q); bar(.94);
     this.phys = new Physics(); await this.phys.init(this.world, this.scene, this.edges, this.parked);
     this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
@@ -122,6 +123,10 @@ class App {
     this.built = false;
   }
 
+  photo() {      // Farbe des Luftbilds an einem Ort
+    const im = this.tex.overview.image, c = document.createElement('canvas'), w = c.width = Math.min(im.width, 1536), h = c.height = w * 2, g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, k = w / this.world.w;
+    return (x, z) => { const i = (Math.min(h - 1, Math.max(0, z * k | 0)) * w + Math.min(w - 1, Math.max(0, x * k | 0))) * 4; return new THREE.Color().setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace); };
+  }
   buildings() {
     const { b, ranges } = this.world, wm = wallMaterial();
     ranges.forEach(([s, e], k) => {
@@ -246,7 +251,7 @@ class App {
       c.position.copy(this.pos); const w = this.fly ? 0 : Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5); c.position.y += Math.sin((this.bob || 0) * 2) * .035 * w; c.rotation.set(this.pitch, this.yaw, Math.sin(this.bob || 0) * .003 * w, 'YXZ');
     }
     const fov = 68 + (this.car ? Math.min(12, Math.abs(this.car.speed) * .35) : run && !this.fly && Math.hypot(fx, fz) > .1 ? 5 : 0); if (Math.abs(c.fov - fov) > .1) { c.fov += (fov - c.fov) * Math.min(1, dt * 6); c.updateProjectionMatrix(); }
-    P.refresh(this.pos.x, this.pos.z); const fd = c.getWorldDirection(this.fd ||= new THREE.Vector3()); this.parked.update(c.position.x, c.position.z, Math.abs(fd.y) > .5 ? null : Math.atan2(-fd.x, -fd.z)); trafficLight(U.time.value); this.lod(c.position.x, c.position.z); this.veg.update(c.position.x, c.position.z); this.veg.frame(c.position);
+    P.refresh(this.pos.x, this.pos.z); const fd = c.getWorldDirection(this.fd ||= new THREE.Vector3()); this.parked.update(c.position.x, c.position.z, Math.abs(fd.y) > .5 ? null : Math.atan2(-fd.x, -fd.z)); trafficLight(U.time.value); this.lod(c.position.x, c.position.z); this.houses.update(c.position.x, c.position.z); this.veg.update(c.position.x, c.position.z); this.veg.frame(c.position);
     this.sun.position.copy(this.ld);
     this.night(dt); this.hud(dt); this.audio.ambient(this.day, dt, Math.hypot(P.vel.x, P.vel.z)); if (P.landed) { this.audio.foot(true); P.landed = 0; }
   }

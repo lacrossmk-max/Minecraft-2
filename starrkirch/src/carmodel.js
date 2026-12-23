@@ -1,6 +1,7 @@
 // Automodell: eine durchgehende, gerundete Karosserie; Scheiben, Fugen, Leuchten und Grill entstehen im Shader.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NOISE } from './materials.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const SHINY = [];   // bekommen eine kraeftigere Himmelsspiegelung
@@ -35,7 +36,7 @@ function bodyMaterial(type, color) {
   const b = BODY[type], m = new THREE.MeshPhysicalMaterial({ color, roughness: .34, metalness: .35, clearcoat: 1, clearcoatRoughness: .03, side: THREE.DoubleSide }), f = v => v.toFixed(3); SHINY.push([m, .62]);
   m.onBeforeCompile = s => {
     s.vertexShader = 'attribute vec2 aU; varying vec3 vP; varying vec2 vU; varying vec3 vNo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vP = position; vU = aU; vNo = normal;');
-    s.fragmentShader = `varying vec3 vP; varying vec2 vU; varying vec3 vNo; float cR, cM, cE, cC; vec3 cEm;
+    s.fragmentShader = `varying vec3 vP; varying vec2 vU; varying vec3 vNo; float cR, cM, cE, cC; vec3 cEm; ${NOISE}
       float bx(vec2 p, vec2 a, vec2 b, float r){ vec2 c = (a + b) * .5, h = (b - a) * .5 - r, d = abs(p - c) - h; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
       float cov(float d){ return 1. - smoothstep(-.5, .5, d / max(fwidth(d), 1e-5)); }
       float ln(float d, float w){ float f = fwidth(d); return (1. - smoothstep(w, w + f + 1e-5, abs(d))) * min(1., w * 2.2 / (f + w)); }\n` + s.fragmentShader
@@ -75,7 +76,14 @@ function bodyMaterial(type, color) {
         // Glas mit angedeutetem Innenraum
         if (gs > 0.) { vec3 g = vec3(.010, .012, .013); float st = smoothstep(.02, .0, bx(vec2(abs(p.x) - .36, p.y - .1), vec2(-.14, ${f(b.belt - .2)}), vec2(.14, ${f(b.belt + .23)}), .06)); g += vec3(.018, .017, .016) * st * step(abs(n0.x), .6); col = mix(col, g, gs); cR = mix(cR, .02, gs); cM *= 1. - gs; cC = mix(cC, 1., gs); }
         // etwas Strassenstaub unten
-        float dust = smoothstep(.1, -.36, p.y) * .24 * (1. - gs); col = mix(col, vec3(.16, .15, .135), dust); cC *= 1. - dust;
+        vec2 sq = abs(n0.x) > .6 ? p.zy : abs(n0.y) > .6 ? p.xz : p.xy; float cd = length(vViewPosition), ck = 1. - smoothstep(3., 14., cd);
+        float d1n = fbm(sq * vec2(5., 9.)), d2n = vn(sq * 160.), run = vn(vec2(sq.x * 34., sq.y * 2.2));
+        float spray = max(exp(-pow(length(p.zy - vec2(1.02, -.42)) * 2.6, 2.)), exp(-pow(length(p.zy - vec2(-1.62, -.42)) * 2.6, 2.))) * step(.55, ax);      // Spritzer hinter den Raedern
+        float dust = (smoothstep(.12, -.36, p.y + .22 * (d1n - .4)) * .2 + spray * smoothstep(.3, .75, d1n + .35 * d2n) * .6) * (1. - gs * .7); dust += .05 * smoothstep(.4, .7, run) * smoothstep(.6, -.1, p.y) * step(.5, abs(n0.x)); dust += smoothstep(.45, .75, fbm(p.xz * 3.)) * .03 * step(.7, n0.y);
+        col = mix(col, vec3(.17, .155, .135) * (.8 + .4 * d2n), clamp(dust, 0., .75)); cC *= 1. - clamp(dust * 1.2, 0., .9); cR = mix(cR, .8, clamp(dust, 0., 1.) * .8);
+        // Metallicflitter und eingetrocknete Tropfen
+        float met = step(.2, metalness) * (1. - gs) * (1. - tr) * (1. - clad); col *= 1. + met * (1. - smoothstep(1.5, 5., cd)) * (.22 * h21(floor(sq * 1400.)) - .11);
+        vec2 wc = sq * 38., wi = floor(wc), wf = fract(wc) - .5 - .5 * (vec2(h21(wi), h21(wi + 7.)) - .5); float wr = .08 + .2 * h21(wi + 3.), wl = length(wf); float ring = smoothstep(.05, .0, abs(wl - wr)) * step(.55, h21(wi + 11.)); col += vec3(.016, .015, .014) * ring * ck * (1. - dust); cR += .12 * ring * ck;
         if (!gl_FrontFacing) { col = vec3(.006); cR = 1.; cM = 0.; cC = 0.; cEm = vec3(0.); }
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cM;')

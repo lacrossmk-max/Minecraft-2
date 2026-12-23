@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOISE, BUMP } from './materials.js';
+import { Kit } from './kits.js';
+import { PAINT, CONCRETE, ZINC, BOX, CYL, BALL } from './parts.js';
 
 const std = (color, roughness = .6, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), cyl = (a, b, h, x, y, z, n = 10) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
@@ -31,7 +33,9 @@ function roadMaterial(kind, map, stones, i, j) {
             float wear = smoothstep(.12, .5, fbm(vW.xz * 5.) + .28 - .3 * (1. - grain) * k); vec3 pc2 = KIND == 3 ? vec3(.62, .62, .6) : vec3(.72, .47, .035); o = mix(o, pc2 * (.86 + .2 * n1), .35 + .6 * wear); gN *= .5; gR = .62;
           #endif
         #elif KIND == 1
-          vec3 o = vec3(.185, .183, .18) * mix(1., pl, .35) * (.86 + .28 * n1); o *= mix(1., .66 + .68 * grain, k); gN = ((s1.gb - .502) * 1.1 + (s2.gb - .502) * .5) * k; gR = .86 - .1 * s1.a;
+          vec3 o = vec3(.185, .183, .18) * mix(1., pl, .35) * (.86 + .28 * n1); o *= mix(1., .66 + .68 * grain, k); gN = ((s1.gb - .502) * 1.5 + (s2.gb - .502) * .8) * k; gR = .86 - .1 * s1.a;
+          { float ck = 1. - smoothstep(14., 50., dist); vec2 cw = vW.xz + .12 * vec2(vn(vW.xz * 4.1), vn(vW.xz * 4.1 + 7.)); float c1 = abs(vn(cw * .55 + 11.) - .5), cz = smoothstep(.5, .62, vn(vW.xz * .21 + 4.)); float cd = (1. - smoothstep(.001, .004 + fwidth(c1) * 1.6, c1)) * cz * ck; o *= 1. - .6 * cd; gH = -.01 * cd * (1. - smoothstep(3., 9., dist)); vec2 gc = floor(vW.xz * 1.7), gf = fract(vW.xz * 1.7) - .5 - .6 * (vec2(h21(gc), h21(gc + 5.)) - .5); float gum = (1. - smoothstep(.016, .03, length(gf) * (.8 + .4 * vn(vW.xz * 60.)))) * step(.72, h21(gc + 9.)); o = mix(o, vec3(.075), gum * .7 * ck);
+            o *= 1. - .25 * smoothstep(.55, .75, fbm(vW.xz * .9 + 20.)); o = mix(o, o * vec3(.6, .72, .4), smoothstep(.6, .78, fbm(vW.xz * 2.6 + 3.)) * .55 * ck); }
         #elif KIND == 2
           // Granit-Randsteine, 1 m lang
           vec3 o = vec3(.36, .355, .34) * (.72 + .5 * vn(vW.xz * 42.)) * (.85 + .25 * n1); vec2 jq = vec2(vW.x + vW.z * .02, vW.z + vW.x * .02); vec2 fj = abs(fract(jq) - .5); float jo = max(smoothstep(.485, .497, fj.x) * step(abs(dFdx(jq.x)) + abs(dFdy(jq.x)), .08), smoothstep(.485, .497, fj.y) * step(abs(dFdx(jq.y)) + abs(dFdy(jq.y)), .08)); o *= 1. - .35 * jo * k; o *= mix(1., .75 + .5 * grain, k); gR = .7;
@@ -57,6 +61,7 @@ export function buildRoads(world, buf, lo, stones, tiles, scene) {
     const t = tiles[j * 6 + i], m = new THREE.Mesh(g, roadMaterial(kind, lo[j * 6 + i], stones, i, j)); m.receiveShadow = true; m.castShadow = kind === 5; m.visible = false; scene.add(m); (t.road ||= []).push(m);
     if (kind === 1 || kind === 2 || kind === 5) { for (const v of P) tri.v.push(v); for (const v of ix) tri.i.push(v + tri.n); tri.n += nv; }
   }
+  covers(world, tiles, scene);
   return tri;    // begehbare Kanten fuer die Physik
 }
 
@@ -81,12 +86,15 @@ function atlas(names) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { t, idx: k => all.indexOf(k), n: all.length };
 }
 export const TL = [std(0x2a0505, .3, 0, { emissive: 0xff2010 }), std(0x2a1c05, .3, 0, { emissive: 0xffa010 }), std(0x052a10, .3, 0, { emissive: 0x20ff70 })];
-export function trafficSigns(world, scene, inst) {
+export function trafficSigns(world, scene, inst, P) {
+  const kt = new Kit(P), steel = new THREE.Color(0x9aa1a5), conc = new THREE.Color(0xa29c90), black = new THREE.Color(0x222426);
   const L = world.tsigns, at = atlas([...new Set(L.filter(s => s[0] === 'town').map(s => s[5]))]), gs = [], ps = [];
   for (const [k, x, y, z, a, txt] of L) {
     const [w, h] = SIZE[k], i = at.idx(k === 'town' ? 'town:' + txt : k), cy = 2.25 + (k === 'town' ? .25 : h / 2);
     for (const back of [0, 1]) { const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let q = 0; q < 4; q++) uv.setXY(q, (i + (back ? 1 - uv.getX(q) : uv.getX(q))) / at.n, (back ? 0 : .5) + uv.getY(q) / 2); if (back) p.rotateY(Math.PI); p.translate(0, cy, back ? .036 : .042).rotateY(a).translate(x, y, z); gs.push(p); }
     ps.push(cyl(.03, .03, cy + h * .4, 0, (cy + h * .4) / 2, 0, 8).translate(x, y, z)); ps.push(cyl(.034, .034, .02, x, y + cy + h * .4, z, 8));
+    kt.at([x, y, z, -a]).put(CYL, 1, 0, .01, 0, .22, .1, .22, conc, CONCRETE).put(CYL, 2, 0, .09, 0, .075, .07, .075, black, PAINT);      // Fundament, Rohrschellen, Randprofil
+    for (const e of [-.3, .3]) { kt.put(CYL, 1, 0, cy + e * h, 0, .078, .035, .078, steel, ZINC).put(BOX, 1, 0, cy + e * h, .026, Math.min(w * .5, .4), .03, .014, steel, ZINC); for (const q of [-.05, .05]) kt.bolt(q, cy + e * h, -.03, 'z'); }
     if (k === 'town') for (const s of [-.5, .5]) ps.push(cyl(.03, .03, cy + .3, s, (cy + .3) / 2, 0, 8).rotateY(a).translate(x, y, z));
   }
   const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ map: at.t, alphaTest: .5, roughness: .38 })); m.castShadow = m.receiveShadow = true; scene.add(m);
@@ -139,13 +147,30 @@ export function powerLines(world, scene) {
   }
   if (!v.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x3a3d40 })));
 }
-export function fences(world, scene) {
+export function fences(world, scene, P) {
+  const k = new Kit(P), C = h => new THREE.Color(h), steel = C(0x9aa1a5), green = C(0x3f4a44), conc = C(0xa29c90);
   const f = [], w = [];
   for (const [t, ...l] of world.fences) {
-    for (let k = 0; k < l.length - 3; k += 3) {
-      const dx = l[k + 3] - l[k], dy = l[k + 4] - l[k + 1], dz = l[k + 5] - l[k + 2], L = Math.hypot(dx, dz), put = (g, o) => { g.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, dy / L, 0, 0, 0)); g.rotateY(-Math.atan2(dz, dx)).translate(l[k], l[k + 1], l[k + 2]); o.push(g); };
-      if (t) put(box(L, 1.3, .25, L / 2, .5, 0), w); else { put(cyl(.03, .03, 1.2, 0, .6, 0, 6), f); for (const y of [.25, .65, 1.08]) put(box(L, .035, .02, L / 2, y, 0), f); for (let q = .12; q < L; q += .13) put(box(.012, .85, .012, q, .66, 0), f); }
+    for (let k_ = 0; k_ < l.length - 3; k_ += 3) {
+      const dx = l[k_ + 3] - l[k_], dy = l[k_ + 4] - l[k_ + 1], dz = l[k_ + 5] - l[k_ + 2], L = Math.hypot(dx, dz), put = (g, o) => { g.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, dy / L, 0, 0, 0)); g.rotateY(-Math.atan2(dz, dx)).translate(l[k_], l[k_ + 1], l[k_ + 2]); o.push(g); };
+      if (t) put(box(L, 1.3, .25, L / 2, .5, 0), w), k.at([l[k_], l[k_ + 1], l[k_ + 2], Math.atan2(dz, dx)]).put(BOX, 0, L / 2, 1.17 + dy / 2, 0, L + .04, .06, .34, conc, CONCRETE, 0, Math.atan2(dy, L)); else { k.at([l[k_], l[k_ + 1], l[k_ + 2], Math.atan2(dz, dx)]).put(CYL, 1, 0, .02, 0, .16, .1, .16, conc, CONCRETE).put(BALL, 1, 0, 1.2, 0, .075, .05, .075, green, PAINT); for (const y of [.25, .65, 1.08]) k.put(CYL, 2, 0, y, 0, .074, .03, .074, steel, ZINC).bolt(.0, y, .042, 'z'); put(cyl(.03, .03, 1.2, 0, .6, 0, 6), f); for (const y of [.25, .65, 1.08]) put(box(L, .035, .02, L / 2, y, 0), f); for (let q = .12; q < L; q += .13) put(box(.012, .85, .012, q, .66, 0), f); }
     }
   }
   for (const [g, m] of [[f, std(0x4c5552, .5, .6)], [w, std(0xa7a196, .9)]]) if (g.length) { const o = new THREE.Mesh(mergeGeometries(g), m); o.castShadow = o.receiveShadow = true; scene.add(o); }
+}
+
+// Schachtdeckel und Schieberkappen auf der Fahrbahn, als Relief gezeichnet
+function covers(world, tiles, scene) {
+  const n = 512, cv = document.createElement('canvas'); cv.width = n * 2; cv.height = n; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, n * 2, n); g.translate(n / 2, n / 2);
+  const ci = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); }; ci(250, '#9a9a9a'); ci(214, '#202020'); ci(206, '#8a8a8a'); g.save(); g.beginPath(); g.arc(0, 0, 190, 0, 7); g.clip(); ci(190, '#5a5a5a'); g.fillStyle = '#b4b4b4'; for (let y = -200; y < 200; y += 34) for (let x = -200; x < 200; x += 34) { const o = ((x + y) / 34 & 1); g.save(); g.translate(x + 17, y + 17); g.rotate(o ? .785 : -.785); g.fillRect(-15, -5, 30, 10); g.restore(); } g.restore(); ci(62, '#8a8a8a'); ci(54, '#555'); g.fillStyle = '#c8c8c8'; g.font = '700 30px Arial'; g.textAlign = 'center'; g.fillText('VONROLL', 0, 11, 96); for (const a of [0, 3.1416]) { g.fillStyle = '#111'; g.fillRect(Math.cos(a) * 150 - 24, -10, 48, 20); }
+  const px = g.getImageData(0, 0, n * 2, n).data, N = new Uint8Array(n * 2 * n * 4), C_ = new Uint8Array(N.length), L = (x, y) => px[(Math.min(n - 1, Math.max(0, y)) * n * 2 + Math.min(n * 2 - 1, Math.max(0, x))) * 4];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n * 2; x++) { const Y = n - 1 - y, o = (y * n * 2 + x) * 4, h = L(x, Y), a = (L(x - 1, Y) - L(x + 1, Y)) * .02, b = (L(x, Y + 1) - L(x, Y - 1)) * .02, k = 1 / Math.hypot(a, b, 1), r = Math.sin(x * 12.98 + y * 78.23) * 43758.5, q = r - Math.floor(r), rust = .5 + .5 * Math.sin(x * .021 + Math.sin(y * .017) * 2) * Math.cos(y * .019); N.set([127 + a * k * 127, 127 + b * k * 127, 127 + k * 127, 255], o); const c = 12 + h * .42 + q * 16; C_.set([c * (1.02 + .07 * rust), c, c * (.97 - .05 * rust), x < n && Math.hypot(x - n / 2, y - n / 2) > 250 ? 0 : 255], o); }
+  const T = (d, s) => { const t = new THREE.DataTexture(d, n * 2, n); if (s) t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; };
+  const mt = new THREE.MeshStandardMaterial({ map: T(C_, 1), normalMap: T(N), roughness: .5, metalness: .55, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }), G = [], put = (x, y, z, nx, nz, ang, s, k) => { const w = .5 * s, p = new THREE.PlaneGeometry(w * 1.3, w * 1.3), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, uv.getX(i) / 2 + k / 2); p.rotateX(-Math.PI / 2).rotateY(ang); const P = p.attributes.position; for (let i = 0; i < 4; i++) P.setXYZ(i, P.getX(i) + x, y + .012 - (P.getX(i) * nx + P.getZ(i) * nz), P.getZ(i) + z); G.push(p); };
+  const seen = new Map(), free = (x, z, d, o) => { const a = Math.floor(x / d), b = Math.floor(z / d); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of seen.get(o + (a + i) + ',' + (b + j)) || []) if (Math.hypot(q[0] - x, q[1] - z) < d) return false; const k = o + a + ',' + b; (seen.get(k) || seen.set(k, []).get(k)).push([x, z]); return true; };
+  for (const t of tiles) for (const m of t.road || []) { const kd = m.material.customProgramCacheKey(), P = m.geometry.attributes.position.array, I = m.geometry.index.array; if (kd !== 'road0') continue;
+    for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+      const A = Math.abs((P[b] - P[a]) * (P[c + 2] - P[a + 2]) - (P[c] - P[a]) * (P[b + 2] - P[a + 2])) / 2; if (A < 1.1) continue;
+      const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], ny = u[2] * v[0] - u[0] * v[2]; if (Math.abs(ny) < .1) continue; const nx = (u[1] * v[2] - u[2] * v[1]) / ny, nz = (u[0] * v[1] - u[1] * v[0]) / ny, h = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 4375.5) % 1; if (h < .5 && free(x, z, 34, 'm')) put(x, y, z, nx, nz, h * 6, 1, 0); else if (h > .8 && free(x, z, 47, 'k')) put(x, y, z, nx, nz, h * 6, .5, 0); } }
+  const o = new THREE.Mesh(mergeGeometries(G), mt); o.receiveShadow = true; scene.add(o); world.covers = G.length;
 }

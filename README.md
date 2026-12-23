@@ -61,11 +61,12 @@ Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`
 
 - **Echt vermessen:** Gelände (Laserscan), Luftbild, 1630 Gebäude mit Dachform, Position und Höhe von rund 25 000 Bäumen, Strassennamen
 - **Aus Luftbild und OpenStreetMap abgeleitet:** Strassen mit gemessener Breite, Trottoirs, Randsteine, Markierungen, Treppen, Gleise, Leitungen; Standort und Farbe von 821 parkierten Autos
-- **Nachempfunden:** Fassaden (Farben, Fenster, Türen), Baumarten, Automodelle, ein Teil der Verkehrsschilder. Gebäude sind nicht betretbar.
+- **Nachempfunden:** Fassaden (Farben, Fenster, Türen, Balkone, Kamine), Baumarten, Automodelle, ein Teil der Verkehrsschilder. Gebäude sind nicht betretbar.
 - **Physik (Rapier):** Laufen, Springen, fahrbare Autos (auch jedes parkierte), Bälle, Kisten, Kollision mit Gelände, Häusern und Bäumen
 - **Steuerung Desktop:** WASD, Maus, Shift rennen, Leertaste springen, E Auto, F fliegen, B Ball, V Cockpit, M Karte und Menü
 - **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
 - **Grafikstufen:** Niedrig, Mittel (Standard am Handy), Hoch (Standard am PC), Ultra (nur für starke Grafikkarten)
+- **Nahdetail:** Fensterläden mit Lamellen, Simse, Balkone, Dachrinnen und Fallrohre, Firstziegel, Kamine, Laternen, Bänke, Hydranten und Hecken aus einzelnen Blättern als echte Geometrie; Putz, Holz, Beton und Blech mit Relief, Rissen und Schmutz
 - **Licht:** weiche Sonnenschatten, Umgebungsverdeckung, Sonnenstrahlen, Überstrahlen, automatische Belichtung, Räume hinter den Fenstern
 - Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 52 MB)
 
