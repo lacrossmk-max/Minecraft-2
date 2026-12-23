@@ -12,6 +12,7 @@ import { makeCar, SHINY } from './carmodel.js';
 import { inst, furniture, LIGHTS, ballTexture, crateTexture } from './props.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
+import { Ruetli } from './ruetli.js';
 import { stones } from './detail.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 
@@ -40,7 +41,7 @@ class App {
     this.sky(); this.terrain(); this.buildings(); this.water(); this.houses = buildHouses(this.world, this.scene, Q, this.photo()); U.balc.value = 150 * this.houses.k; this.lettering(); furniture(this.world, this.scene, this.houses); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst, this.houses); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene, this.houses); this.houses.finish(); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
     this.veg = new Vegetation(this.world, this.tex, this.scene, r, Q); bar(.94);
     this.phys = new Physics(); await this.phys.init(this.world, this.scene, this.edges, this.parked);
-    this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
+    this.ruetli = new Ruetli(this.scene, this.phys, Q, R, Q.aniso); this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
     let back = ''; try { back = sessionStorage.getItem('sw_pos') || ''; sessionStorage.removeItem('sw_pos'); } catch { /* privat */ }
     const p = (qs.get('pos') || back).split(',').map(Number);
     if (p.length >= 3) { this.goto(p[0], p[1], p[2]); if (p[3]) { this.fly = true; this.pos.y = p[3]; } this.pitch = p[4] ? p[4] * Math.PI / 180 : 0; } else this.goto(...this.free(PLACES[0][1], PLACES[0][2]), PLACES[0][3]);
@@ -102,7 +103,7 @@ class App {
   terrain() {
     const W = this.world; this.tiles = []; const hi = new Set(W.hi.map(h => h.join()));
     for (let k = 0; k < 72; k++) {
-      const i = k % 6, j = (k / 6) | 0, mat = groundMaterial(this.lo[k], this.tex, W), far = new THREE.Mesh(this.tileGeo(i, j, 4), mat); far.receiveShadow = true; this.scene.add(far);
+      const i = k % 6, j = (k / 6) | 0, mat = groundMaterial(this.lo[k], this.tex, W, k === 15), far = new THREE.Mesh(this.tileGeo(i, j, 4), mat); far.receiveShadow = true; this.scene.add(far);
       this.tiles.push({ i, j, mat, far, near: null, roof: null, hasHi: hi.has(i + ',' + j), hi: null });
     }
     // Fernpanorama 13 x 13 km
@@ -165,8 +166,8 @@ class App {
       const h = W.height(X, Z); if (Math.hypot(W.height(X + 2, Z) - W.height(X - 2, Z), W.height(X, Z + 2) - W.height(X, Z - 2)) > 1.4 || W.treesNear(X, Z, 3.6).length || P.ray({ x: X, y: h + 50, z: Z }, { x: 0, y: -1, z: 0 }, 60) < 49) continue; return [X, Z]; }
     return [x, z];
   }
-  goto(x, z, deg = 0) {
-    if (this.car) this.leave(); const y = Math.max(this.world.height(x, z), this.phys.ray({ x, y: this.world.height(x, z) + 60, z }, { x: 0, y: -1, z: 0 }, 60) < 58.5 ? this.world.height(x, z) + 60 - this.phys.ray({ x, y: this.world.height(x, z) + 60, z }, { x: 0, y: -1, z: 0 }, 60) : 0) + 1;
+  goto(x, z, deg = 0, fy = 0) {
+    if (this.car) this.leave(); const y = fy ? fy + .95 : Math.max(this.world.height(x, z), this.phys.ray({ x, y: this.world.height(x, z) + 60, z }, { x: 0, y: -1, z: 0 }, 60) < 58.5 ? this.world.height(x, z) + 60 - this.phys.ray({ x, y: this.world.height(x, z) + 60, z }, { x: 0, y: -1, z: 0 }, 60) : 0) + 1;
     this.phys.teleport(x, y, z); this.pos.set(x, y + .72, z); this.yaw = -deg * Math.PI / 180; this.pitch = 0; this.phys.vel.set(0, 0, 0);
     for (let i = 0; i < 12; i++) this.lod(x, z); this.veg.update(x, z, true); this.phys.refresh(x, z); this.parked.update(x, z, null, true);
   }
@@ -206,7 +207,7 @@ class App {
   toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove('on'), 4200); }
   showMenu(v = $('menu').hidden) { $('menu').hidden = !v; if (v) document.exitPointerLock?.(); }
   menu() {
-    for (const [n, x, z, a] of PLACES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { this.fly = false; document.body.classList.remove('flying'); this.goto(...this.free(x, z), a); this.showMenu(false); }; $('places').append(b); }
+    for (const [n, x, z, a, y] of PLACES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { this.fly = false; document.body.classList.remove('flying'); this.goto(...(y ? [x, z] : this.free(x, z)), a, y); this.showMenu(false); }; $('places').append(b); }
     $('time').oninput = e => this.setTime(+e.target.value); $('bmenu').onclick = () => this.showMenu(); $('close').onclick = () => this.showMenu(false);
     $('qual').value = qName; $('qual').onchange = e => { try { localStorage.setItem('sw_quality', e.target.value); } catch { /* privat */ } try { sessionStorage.setItem('sw_pos', [this.pos.x.toFixed(0), this.pos.z.toFixed(0), (-this.yaw * 180 / Math.PI).toFixed(0)]); } catch { /* privat */ } qs.has('q') ? location.search = '' : location.reload(); };
     $('snd').onchange = e => this.audio.mute(!e.target.checked);
@@ -219,7 +220,7 @@ class App {
   }
   hud(dt) {
     this.ht = (this.ht || 0) - dt; if (this.ht > 0) return; this.ht = .15; const g = this.mm, s = 160, a = this.car ? this.heading : this.yaw, p = this.pos; g.save(); g.clearRect(0, 0, s, s); g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 2, 0, 7); g.clip(); g.translate(s / 2, s / 2); g.rotate(a); g.scale(1.6, 1.6); g.drawImage(this.bigmap, -p.x / 2, -p.z / 2); g.restore(); g.save(); g.translate(s / 2, s / 2); g.fillStyle = '#fff'; g.strokeStyle = '#1259c3'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke(); g.rotate(a); g.fillStyle = '#fff'; g.font = '700 13px system-ui'; g.textAlign = 'center'; g.fillText('N', 0, -s / 2 + 15); g.restore();
-    this.sn = (this.sn || 0) + 1; if (this.sn % 4 === 1) { let n = this.world.streetAt(p.x, p.z); for (const [q, x, z] of PLACES) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 900) n = q; $('street').textContent = n || 'Starrkirch-Wil'; $('alt').textContent = `${(this.world.height(p.x, p.z) + this.world.base).toFixed(0)} m ü. M.`; }
+    this.sn = (this.sn || 0) + 1; if (this.sn % 4 === 1) { let n = this.world.streetAt(p.x, p.z); for (const [q, x, z, , y] of PLACES) if (!y && (x - p.x) ** 2 + (z - p.z) ** 2 < 900) n = q; const ri = this.ruetli.roomAt(p); if (ri) n = 'Restaurant Rütli · ' + ri; $('street').textContent = n || 'Starrkirch-Wil'; $('alt').textContent = `${(this.world.height(p.x, p.z) + this.world.base).toFixed(0)} m ü. M.`; }
     $('speed').textContent = this.car ? `${Math.abs(this.car.speed * 3.6).toFixed(0)} km/h` : ''; $('hint').textContent = !this.car && this.nearCar() ? (touch ? '🚗 tippen zum Einsteigen' : 'E: ins Auto einsteigen') : ''; $('bcar').classList.toggle('on', !!this.car || !!this.nearCar());
     if (!$('menu').hidden) this.drawBig();
   }
@@ -256,7 +257,7 @@ class App {
       c.position.copy(this.pos); const w = this.fly ? 0 : Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5); c.position.y += Math.sin((this.bob || 0) * 2) * .035 * w; c.rotation.set(this.pitch, this.yaw, Math.sin(this.bob || 0) * .003 * w, 'YXZ');
     }
     const fov = 68 + (this.car ? Math.min(12, Math.abs(this.car.speed) * .35) : run && !this.fly && Math.hypot(fx, fz) > .1 ? 5 : 0); if (Math.abs(c.fov - fov) > .1) { c.fov += (fov - c.fov) * Math.min(1, dt * 6); c.updateProjectionMatrix(); }
-    P.refresh(this.pos.x, this.pos.z); const fd = c.getWorldDirection(this.fd ||= new THREE.Vector3()); this.parked.update(c.position.x, c.position.z, Math.abs(fd.y) > .5 ? null : Math.atan2(-fd.x, -fd.z)); trafficLight(U.time.value); this.lod(c.position.x, c.position.z); this.houses.update(c.position.x, c.position.z); this.veg.update(c.position.x, c.position.z); this.veg.frame(c.position);
+    P.refresh(this.pos.x, this.pos.z); const fd = c.getWorldDirection(this.fd ||= new THREE.Vector3()); this.parked.update(c.position.x, c.position.z, Math.abs(fd.y) > .5 ? null : Math.atan2(-fd.x, -fd.z)); trafficLight(U.time.value); this.lod(c.position.x, c.position.z); this.houses.update(c.position.x, c.position.z); this.ruetli.update(c.position, dt, this.day, this.renderer.toneMappingExposure); this.veg.update(c.position.x, c.position.z); this.veg.frame(c.position);
     this.sun.position.copy(this.ld);
     this.night(dt); this.hud(dt); this.audio.ambient(this.day, dt, Math.hypot(P.vel.x, P.vel.z)); if (P.landed) { this.audio.foot(true); P.landed = 0; }
   }

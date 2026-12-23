@@ -62,7 +62,7 @@ export class Physics {
     const b = this.w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setLinearDamping(ld).setAngularDamping(ld * 3).setCcdEnabled(!!vel));
     this.w.createCollider(desc.setDensity(density).setRestitution(rest).setFriction(fr), b); if (vel) b.setLinvel(vel, true);
     this.scene.add(mesh); mesh.castShadow = true; const o = { b, mesh }; this.dyn.push(o);
-    if (this.dyn.length > 90) { const i = this.dyn.findIndex(q => q.temp); if (i >= 0) { const q = this.dyn.splice(i, 1)[0]; this.w.removeRigidBody(q.b); this.scene.remove(q.mesh); } }
+    if (this.dyn.length > 150) { const i = this.dyn.findIndex(q => q.temp); if (i >= 0) { const q = this.dyn.splice(i, 1)[0]; this.w.removeRigidBody(q.b); this.scene.remove(q.mesh); } }
     return o;
   }
 

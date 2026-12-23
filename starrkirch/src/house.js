@@ -1,5 +1,6 @@
 // Bauteile an den Haeusern: Simse, Laeden, Balkone, Tueren, Dachrinnen, Fallrohre, Ortbretter, Firstziegel, Kamine.
 // Die Fensterteilung ist dieselbe wie im Fassaden-Shader (materials.js, facade).
+import { noTrim } from './ruetli.js';
 import * as THREE from 'three';
 import { Parts, bar, PAINT, WOOD, CONCRETE, ZINC, TILE, GLASS, BOX, CYL, GUTTER, SHUTTER, RIDGE, FLORA } from './parts.js';
 
@@ -29,11 +30,12 @@ export function windows(g) {        // Fensterliste [cx, y0, y1, breite, reihe, 
   const sh = kind === 4 ? 40 : kind === 2 ? 4.2 : 2.8, rows = Math.max(1, Math.floor((eave + .25) / sh)); let cols, ww, y0, y1;
   if (kind === 4) { cols = Math.floor(len / 3.6); ww = 1.1; y0 = 2.2; y1 = Math.min(eave - .9, 7); } else if (kind === 2) { cols = Math.floor(len / 3.4); ww = 2.6; y0 = 1.6; y1 = 2.9; } else { cols = Math.floor((len - .5) / (kind > 2.5 ? 3.1 : 2.75)); ww = kind > 2.5 ? (s2 < .5 ? 1.9 : 1.45) : (s2 < .4 ? 1.35 : 1.1); y0 = .92; y1 = 2.28; }
   cols = Math.max(cols, 1); const inside = (u, v) => g.t.some(t => inTri(t, u, v));
+  if (g.ov === 1 && Math.abs(len - 1.8) < .02) return { list: out, door: door && D, kind, rows };
   for (let r = 0; r <= rows; r++) {
-    const attic = r >= rows, cn = attic ? 1 : cols, sp = len / cn, w0 = attic ? 1.1 : ww; if (attic && (kind > 1.5 || len < 5 || r * sh + y0 < eave - .4)) continue;
+    const attic = r >= rows, cn = attic ? 1 : cols, sp = len / cn, w0 = attic ? 1.1 : ww; if (attic && (g.ov === 1 || kind > 1.5 || len < 5 || r * sh + y0 < eave - .4)) continue;
     for (let c = 0; c < cn; c++) {
       const cx = (c + .5) * sp, id = h21(c * 3 + Math.floor(len * 7 + .001), r * 5 + g.seed), tall = kind === 3 && c % 3 === 1 && r > 0, w = tall ? 2.2 : w0, a = tall ? .05 : y0;
-      if (id < .14 || (r === 0 && cx + w0 / 2 > bl && cx - w0 / 2 < br)) continue; const v0 = r * sh + a, v1 = r * sh + y1;
+      if (g.ov === 1 && c === 0 && Math.abs(len - 14.91) < .05) continue; if (id < .14 || (r === 0 && cx + w0 / 2 > bl && cx - w0 / 2 < br)) continue; const v0 = r * sh + a, v1 = r * sh + y1;
       if (![[-1, v0], [1, v0], [-1, v1], [1, v1]].every(([q, v]) => inside(cx + q * (w / 2 + .05), v))) continue;
       out.push({ cx, v0, v1, w, r, c, id, tall, attic, sp, rows });
     }
@@ -111,6 +113,7 @@ function roofs(world, P, byCell, key, photo, K) {
   for (const l of E.values()) {
     const [id, a, c, o] = l[0], { N, kind, seed } = T[id], d = S(c, a), L = len(d); if (L < .5 || kind === 5) continue; const x = nrm(d), mid = mul(ad(a, c), .5);
     if (l.length === 1) {
+      if (mid[1] > 51.9 && noTrim(mid[0], mid[2])) continue;
       // nach aussen zeigende Waagrechte
       let out = nrm([x[2], 0, -x[0]]); if (dot(out, S(o, a)) > 0) out = mul(out, -1); const flat = N[1] > .985, level = Math.abs(d[1]) < .04 * L, down = dot(out, N) > .1;
       if (flat) { box(BOX, 0, ad(ad(mid, out, .0), [0, 1, 0], .02), x, [0, 1, 0], out, L + .06, .2, .14, K.zinc, ZINC); continue; }

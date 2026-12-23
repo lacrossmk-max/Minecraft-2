@@ -25,13 +25,16 @@ const RU = s => { s.uniforms.uSky = U.sky; s.uniforms.uHor = U.hor; s.uniforms.u
 
 const WPOS_V = ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.)).xyz;'];
 
-export function groundMaterial(map, tex, world) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
+export function groundMaterial(map, tex, world, hole) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 }); if (hole) m.defines = { ...m.defines, HOLE: 1 };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tS: { value: tex.stones }, tM: { value: tex.mask }, uSize: { value: new THREE.Vector2(world.w, world.h) } });
     s.vertexShader = 'varying vec3 vW; varying vec3 vG;\n' + s.vertexShader.replace(...WPOS_V).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vG = objectNormal;');
     s.fragmentShader = 'varying vec3 vW; varying vec3 vG; uniform sampler2D tG, tD, tM, tS; uniform vec2 uSize; vec2 gN; float gR;\n' + NOISE + s.fragmentShader
       .replace('#include <map_fragment>', /* glsl */`
+        #ifdef HOLE
+          { vec2 q = vW.xz - vec2(903.03, 633.09); float ha = q.x * .9186 - q.y * .395, hd = q.x * .395 + q.y * .9186; if (ha > -11.15 && ha < 12.55 && hd > .12 && hd < (ha < 0. ? 8. : 10.95)) discard; }
+        #endif
         vec3 o = texture2D(map, vMapUv).rgb; gN = vec2(0.);
         o = max(o + (o - texture2D(map, vMapUv, 1.6).rgb) * .7, o * .45);      // Luftbild nachschaerfen
         vec4 mk = texture2D(tM, vW.xz / uSize);
@@ -237,7 +240,7 @@ export function wallMaterial() {
           float id = h21(vec2(ci * 3. + floor(len * 7. + .001), r * 5. + vK.y)), on = step(.14, id);
           if (r < 0. || lv < 0.) on = 0.;
           if (r < .5 && cx + ww * .5 > busyL && cx - ww * .5 < busyR) on = 0.;
-          if (attic && (kind > 1.5 || r > rows + .5 || len < 5. || vA.y < eave - .4)) on = 0.;
+          if (attic && ((ov > .5 && ov < 1.5) || kind > 1.5 || r > rows + .5 || len < 5. || vA.y < eave - .4)) on = 0.;
           // Balkontueren bei Mehrfamilienhaeusern
           bool tall = kind > 2.5 && kind < 3.5 && mod(ci, 3.) == 1. && r > .5; if (tall) { y0 = .05; ww = 2.2; }
           vec2 p = vec2(lu, lv), a = vec2(-ww * .5, y0), b = vec2(ww * .5, y1);
