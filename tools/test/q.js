@@ -1,0 +1,3 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const p=await b.newPage({viewport:{width:320,height:200}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('http://localhost:8123/starrkirch/?q=low');const w=()=>p.waitForFunction(()=>window.app&&app.frames>1,null,{timeout:40000});await w();
+await p.evaluate(()=>{app.goto(718,1290,90);const s=document.getElementById('qual');s.value='mid';s.dispatchEvent(new Event('change'))});await p.waitForTimeout(1500);await w();console.log(await p.evaluate(()=>[document.getElementById('qual').value,location.href,app.pos.x,app.pos.z].join(' ')));await b.close()})()

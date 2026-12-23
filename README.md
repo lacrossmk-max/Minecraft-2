@@ -74,7 +74,7 @@ Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`
 - Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 52 MB)
 
 Bauen nach Änderungen an `starrkirch/src/`: `cd starrkirch && npm install && npm run build` (erzeugt `app.js`).
-Weltdaten neu erzeugen: siehe Kopfzeilen der Skripte in `tools/`.
+Weltdaten neu erzeugen: siehe Kopfzeilen der Skripte in `tools/`. Für die Weiterarbeit: `UEBERGABE.md`.
 Reihenfolge: `build_starrkirch.py`, `detect_cars.py`, `build_roads.py`, `erase_cars.py` (entfernt die flachen Autos aus dem Luftbild).
 
 **Datenquellen:** © swisstopo (swissALTI3D, swissSURFACE3D, SWISSIMAGE, swissBUILDINGS3D 3.0);

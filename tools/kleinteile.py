@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Briefkaesten, Container, Anhaenger, Beete und Pflaster vor den Haeusern -> starrkirch/assets/klein.json
-Aufruf: kleinteile.py poly.json [Kontrollbild-Ordner]. Lage je Haus: u = nach rechts (von der Strasse aus gesehen), v = Abstand von der Fassade; None = am Strassenrand.
+Aufruf: kleinteile.py quellen/umrisse_osm.json [Kontrollbild-Ordner]. Lage je Haus: u = nach rechts (von der Strasse aus gesehen), v = Abstand von der Fassade; None = am Strassenrand.
 Alles wird an einen freien Platz geschoben: nicht auf Strasse, Trottoir, Haus, Auto oder Baum."""
 import gzip, json, sys, pathlib, zlib, numpy as np, shapely as sh
 from shapely.geometry import Polygon, Point, box
 from shapely.ops import nearest_points, unary_union
-R = pathlib.Path(__file__).parent.parent / 'starrkirch'; W = json.load(open(R / 'assets/world.json')); buf = gzip.decompress((R / 'assets/roads.bin').read_bytes())
-U = (R / 'src/umriss.js').read_text(); U = json.loads(U[U.index('{'):U.rindex('}') + 1]); U = {k: [Polygon([(p[i] / 10, p[i + 1] / 10) for i in range(0, len(p), 2)]).buffer(0) for p in v] for k, v in U.items()}
+R = pathlib.Path(__file__).parent.parent / 'starrkirch'; W = json.load(open(R / 'assets/world.json', encoding='utf-8')); buf = gzip.decompress((R / 'assets/roads.bin').read_bytes())
+U = (R / 'src/umriss.js').read_text(encoding='utf-8'); U = json.loads(U[U.index('{'):U.rindex('}') + 1]); U = {k: [Polygon([(p[i] / 10, p[i + 1] / 10) for i in range(0, len(p), 2)]).buffer(0) for p in v] for k, v in U.items()}
 tri = {0: [], 1: []}
 for i, j, kind, off, nv, ni in W['roads']:
     if kind > 2: continue
     q = np.frombuffer(buf, 'u2', nv * 3, off).reshape(-1, 3) / 240.; ix = np.frombuffer(buf[off + nv * 6:off + nv * 6 + ni * 4], 'u4').reshape(-1, 3); P = np.stack([q[:, 0] + i * 256, q[:, 2] + j * 256], 1)[ix]
     d = np.cross(np.c_[P[:, 1] - P[:, 0], np.zeros(len(P))], np.c_[P[:, 2] - P[:, 0], np.zeros(len(P))])[:, 2]; tri[min(kind, 1)].append(P[abs(d) > 1e-4])
 tri = np.concatenate([np.concatenate(v) for v in tri.values()]); road = sh.polygons(np.concatenate([tri, tri[:, :1]], 1)); rt = sh.STRtree(road)
-house = [Polygon(b[0]).buffer(0) for b in json.load(open(sys.argv[1]))]; ht = sh.STRtree(house); cars = [Point(c[0], c[1]).buffer(1.9) for c in W['cars']]; ct = sh.STRtree(cars)
+house = [Polygon(b[0]).buffer(0) for b in json.load(open(sys.argv[1], encoding='utf-8'))]; ht = sh.STRtree(house); cars = [Point(c[0], c[1]).buffer(1.9) for c in W['cars']]; ct = sh.STRtree(cars)
 tr = gzip.decompress((R / 'assets/trees.bin').read_bytes()); m = W['nt']; t = np.frombuffer(tr, 'u2', m * 4).reshape(-1, 4)[:, :2] / 20.; k = np.frombuffer(tr, 'u1', m, m * 11); tt = sh.STRtree(sh.points(t[k != 3])); th = sh.STRtree(sh.points(t[k == 3])); used = []
 bb = gzip.decompress((R / 'assets/buildings.bin').read_bytes()); nb = W['nb']; BP = np.frombuffer(bb, 'f4', nb * 3).reshape(-1, 3, 3).astype('f8'); BK = np.frombuffer(bb, 'u1', nb * 2, nb * 23).reshape(-1, 3, 2)[:, 0, 0]
 Q = BP[BK < 100][:, :, [0, 2]]; e = (Q - Q[:, [1, 2, 0]]) ** 2; i = e.sum(2).argmax(1); wt = sh.STRtree(sh.linestrings(np.stack([Q[range(len(Q)), i], Q[range(len(Q)), (i + 1) % 3]], 1)))      # Waende im Modell

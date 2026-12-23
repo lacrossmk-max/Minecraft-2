@@ -4,7 +4,7 @@ Aufruf: detect_roof.py [Ordner fuer Kontrollbilder]. Zeile: [art, x, y, z (cm), 
 import gzip, json, sys, pathlib, collections, numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-A = pathlib.Path(__file__).parent.parent / 'starrkirch/assets'; W = json.load(open(A / 'world.json')); n = W['nb']; hi = {tuple(h) for h in W['hi']}
+A = pathlib.Path(__file__).parent.parent / 'starrkirch/assets'; W = json.load(open(A / 'world.json', encoding='utf-8')); n = W['nb']; hi = {tuple(h) for h in W['hi']}
 buf = gzip.decompress((A / 'buildings.bin').read_bytes()); pos = np.frombuffer(buf, 'f4', n * 3).reshape(-1, 3, 3); kind = np.frombuffer(buf, 'u1', n * 2, n * 23).reshape(-1, 3, 2)[:, 0, 0]
 R = .1; tiles = {}; out = []; dbg = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1][0] != '-' else None; sheet = []
 def tile(i, j):
