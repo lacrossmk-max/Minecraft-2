@@ -54,6 +54,25 @@ python3 -m http.server 8000
 - **PWA:** offline spielbar, als App installierbar
 - Einstellungen: Sichtweite, Empfindlichkeit, Sound, Vollbild
 
+## 🏘️ Starrkirch-Wil in 3D (`starrkirch/`)
+
+Eine zweite, eigenständige Seite: die Gemeinde Starrkirch-Wil (SO) als begehbare 3D-Umgebung mit Physik.
+Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`.
+
+- **Echt vermessen:** Gelände (Laserscan), Luftbild, 1630 Gebäude mit Dachform, Position und Höhe von rund 25 000 Bäumen, Strassennamen
+- **Nachempfunden:** Fassaden (Farben, Fenster, Türen), Baumarten, Autos. Gebäude sind nicht betretbar.
+- **Physik (Rapier):** Laufen, Springen, fahrbare Autos, Bälle, Kisten, Kollision mit Gelände, Häusern und Bäumen
+- **Steuerung Desktop:** WASD, Maus, Shift rennen, Leertaste springen, E Auto, F fliegen, B Ball, V Cockpit, M Karte und Menü
+- **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
+- Braucht beim ersten Laden Internet (rund 12 bis 30 MB, je nach Qualität und Weg)
+
+Bauen nach Änderungen an `starrkirch/src/`: `cd starrkirch && npm install && npm run build` (erzeugt `app.js`).
+Weltdaten neu erzeugen: siehe Kopfzeilen der Skripte in `tools/`.
+
+**Datenquellen:** © swisstopo (swissALTI3D, swissSURFACE3D, SWISSIMAGE, swissBUILDINGS3D 3.0);
+© OpenStreetMap-Mitwirkende (ODbL) über Overture Maps; Fernrelief: AWS Terrain Tiles;
+Baummodelle und Texturen: [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT). Es sind keine Google-Bilder enthalten.
+
 ## 🔧 Technik
 
 - Reines HTML/CSS/JavaScript + [three.js](https://threejs.org) (lokal in `lib/` enthalten, keine Internetverbindung nötig)
