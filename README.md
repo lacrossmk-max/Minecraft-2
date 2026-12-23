@@ -64,7 +64,9 @@ Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`
 - **Physik (Rapier):** Laufen, Springen, fahrbare Autos, Bälle, Kisten, Kollision mit Gelände, Häusern und Bäumen
 - **Steuerung Desktop:** WASD, Maus, Shift rennen, Leertaste springen, E Auto, F fliegen, B Ball, V Cockpit, M Karte und Menü
 - **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
-- Braucht beim ersten Laden Internet (rund 12 bis 30 MB, je nach Qualität und Weg)
+- **Grafikstufen:** Niedrig, Mittel (Standard am Handy), Hoch (Standard am PC), Ultra (nur für starke Grafikkarten)
+- **Licht:** weiche Sonnenschatten, Umgebungsverdeckung, Sonnenstrahlen, Überstrahlen, automatische Belichtung, Räume hinter den Fenstern
+- Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 50 MB)
 
 Bauen nach Änderungen an `starrkirch/src/`: `cd starrkirch && npm install && npm run build` (erzeugt `app.js`).
 Weltdaten neu erzeugen: siehe Kopfzeilen der Skripte in `tools/`.

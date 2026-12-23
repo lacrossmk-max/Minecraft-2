@@ -21,7 +21,7 @@ export class Vegetation {
     if (q.grass) this._grass();
   }
 
-  _geo(m) {
+  _geo(m, leaf) {
     const B = this.world.treeModels.bin; let o = m.o; const al = n => (n + 3) & ~3;
     const p = new Int16Array(B, o, m.v * 3); o += al(m.v * 6);
     const u = new Int16Array(B, o, m.v * 2); o += al(m.v * 4);
@@ -30,7 +30,8 @@ export class Vegetation {
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(p, v => v / 16000), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(u, v => v / 1024), 2));
     g.setAttribute('normal', new THREE.BufferAttribute(n, 3, true));
-    g.setIndex(new THREE.BufferAttribute(i, 1));
+    // schwaechere Geraete: einen Teil der Blaetter weglassen
+    const thin = leaf && this.q.trees < 100; g.setIndex(new THREE.BufferAttribute(thin ? i.filter((_, k) => (k / 6 | 0) * 7 % 10 < 5) : i, 1));
     return g;
   }
 
@@ -38,7 +39,7 @@ export class Vegetation {
     const m = this.world.treeModels.meta[name], cap = this.q.trees;
     const bark = new THREE.MeshStandardMaterial({ map: this.tex['bark_' + m.bark], roughness: .95, color: name === 'pine' ? 0xb0a090 : 0xc8c4b8 });
     const leaf = new THREE.MeshStandardMaterial({ map: this.tex['leaf_' + m.leaf], alphaTest: .42, side: THREE.DoubleSide, roughness: .8, color: new THREE.Color(...LEAF_TINT[si]) });
-    const lg = this._geo(m.l), bg = this._geo(m.b);
+    const lg = this._geo(m.l, true), bg = this._geo(m.b);
     // Blattnormalen nach aussen richten: weiche, plastische Kronenschattierung
     const P = lg.attributes.position, N = new Float32Array(P.count * 3), c = new THREE.Vector3(0, name === 'pine' ? .35 : .55, 0), v = new THREE.Vector3();
     const col = new Float32Array(P.count * 3); let rad = 0;
@@ -51,7 +52,7 @@ export class Vegetation {
     lg.setAttribute('normal', new THREE.BufferAttribute(N, 3)); lg.setAttribute('color', new THREE.BufferAttribute(col, 3)); leaf.vertexColors = true;
     for (const mt of [bark, leaf]) mt.onBeforeCompile = s => {
       s.uniforms.uT = U.time; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace(...SWAY);
-      if (mt === leaf) {   // Normale nicht umklappen, Gegenlicht laesst Blaetter leuchten
+      if (mt === leaf) { s.uniforms.uSunD = U.sunDir; s.uniforms.uSunC = U.sunCol; s.fragmentShader = 'uniform vec3 uSunD, uSunC;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'vec3 sv = normalize((viewMatrix * vec4(uSunD, 0.)).xyz); float bk = pow(max(dot(normalize(-vViewPosition), sv), 0.), 5.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1.2, .5) * uSunC * (bk * .38 + .05) * smoothstep(.5, 1., vColor.r);');   // Normale nicht umklappen, Gegenlicht laesst Blaetter leuchten
         s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
       }
     };
@@ -85,7 +86,7 @@ export class Vegetation {
     m.onBeforeCompile = s => {
       s.uniforms.uA = { value: this.atlas }; s.uniforms.uN = this.near;
       s.vertexShader = 'attribute vec4 iP; attribute vec3 iC, iK; uniform vec3 uN; varying vec2 vU; varying vec3 vC; varying float vD;\n' + s.vertexShader
-        .replace('#include <beginnormal_vertex>', 'vec3 toC = normalize(cameraPosition - iP.xyz - vec3(0., iP.w * .5, 0.)); vec3 objectNormal = normalize(vec3(toC.x * .45, 1., toC.z * .45));')
+        .replace('#include <beginnormal_vertex>', 'vec3 toC = isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - iP.xyz - vec3(0., iP.w * .5, 0.)); vec3 objectNormal = normalize(vec3(toC.x * .45, 1., toC.z * .45));')
         .replace('#include <begin_vertex>', /* glsl */`
           float an = atan(toC.x, toC.z) + iK.y; float vi = mod(floor(an / 1.5708 + .5), 4.);
           vU = vec2((vi + position.x * .5 + .5) / 4., (iK.x + position.y) / 5.); vC = iC;
@@ -99,12 +100,16 @@ export class Vegetation {
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
     };
     this.imp = new THREE.Mesh(g, m); this.imp.frustumCulled = false; this.scene.add(this.imp);
+    if (this.q.far) {   // auch ferne Baeume werfen Schatten
+      const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); dm.onBeforeCompile = s => { s.uniforms.uA = { value: this.atlas }; s.uniforms.uN = this.near; const vs = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: '' }; m.onBeforeCompile(vs); const pre = vs.vertexShader.slice(0, vs.vertexShader.indexOf('\n') + 1), nb = vs.vertexShader.match(/vec3 toC =[^\n]*/)[0].split(' vec3 objectNormal')[0], bv = vs.vertexShader.match(/float an = atan[\s\S]*?\(1\. - hide\);/)[0]; s.vertexShader = pre + s.vertexShader.replace('#include <begin_vertex>', nb + '\n' + bv); s.fragmentShader = 'uniform sampler2D uA; varying vec2 vU;\n' + s.fragmentShader.replace('#include <map_fragment>', 'if (texture2D(uA, vU).a < .35) discard;'); };
+      this.imp.customDepthMaterial = dm; this.imp.castShadow = true;
+    }
   }
 
   // Kronenfarbe aus dem Luftbild, relativ zum Durchschnitt
   tint(t) {
     const l = (t.r + t.g + t.b) / 3 || 1, b = Math.max(.72, Math.min(1.3, .62 + l / 190)), w = .55;
-    return [b * (1 - w + w * t.r / l * 1.2), b * (1 - w + w * t.g / l * .86), b * (1 - w + w * t.b / l * .8)];
+    return [b * (1 - w + w * t.r / l * 1.12), b * (1 - w + w * t.g / l * .8), b * (1 - w + w * t.b / l * .8)];
   }
   wide(t) { return t.s === 3 ? .95 : t.s === 4 ? 1 : Math.max(.55, 1.12 - t.h * .013); }
 
@@ -175,12 +180,12 @@ export class Vegetation {
           float cs = ${cell.toFixed(5)}, sd = ${side}.; vec2 base = floor(uC.xz / cs); vec2 gi = base + mod(iG - base, sd) - sd * .5; gi += step(gi, base - sd * .5) * 0.;
           float r1 = h21(gi * .137), r2 = h21(gi * .271 + 3.); vec2 wp = (gi + vec2(r1, r2)) * cs; vec2 uv0 = wp / vec2(${W.w}., ${W.h}.);
           vec3 oc = texture2D(uO, uv0).rgb; vec4 mk = texture2D(uM, uv0);
-          float gr = smoothstep(.07, .2, (oc.g - max(oc.r, oc.b)) / (oc.g + .004)) * (1. - smoothstep(.1, .3, mk.g + mk.b)) * (1. - smoothstep(.3, .6, mk.r));
+          float gr = smoothstep(.04, .13, (oc.g - max(oc.r, oc.b)) / (oc.g + .004)) * (1. - smoothstep(.1, .3, mk.g + mk.b)) * (1. - smoothstep(.3, .6, mk.r));
           float d = distance(wp, uC.xz), fd = 1. - smoothstep(${(this.q.grassR * .55).toFixed(1)}, ${(this.q.grassR * .98).toFixed(1)}, d);
-          float hh = (.09 + .16 * vn(wp * .5) * r1) * step(.35, gr) * fd; float an = r2 * 6.28, ca = cos(an), sa = sin(an);
+          float hh = (.085 + .16 * vn(wp * .5) * r1) * step(.35, gr) * fd; float an = r2 * 6.28, ca = cos(an), sa = sin(an);
           vec3 q = position; q.xz = mat2(ca, sa, -sa, ca) * q.xz * (.8 + hh * 3.); float wv = q.y * q.y * (sin(uT * 1.6 + wp.x * .7 + wp.y * .4) * .05 + sin(uT * 4. + r1 * 9.) * .015);
           vec3 transformed = vec3(wp.x + q.x * step(.001, hh) + wv, hAt(wp) - .01 + q.y * hh, wp.y + q.z * step(.001, hh) + wv * .5);
-          vC = oc * mix(.62, 1.5, position.y) * (.85 + .3 * r1) * vec3(1.02, 1., .85);`);
+          oc = mix(oc, vec3(.055, .08, .026), .85 * (1. - smoothstep(.012, .06, dot(oc, vec3(.3, .59, .11))))); vC = oc * mix(.72, 1.55, position.y) * (.85 + .3 * r1) * vec3(1.02, 1., .85); if (r2 > .988 && position.y > .55 && hh > .12) vC = r1 > .5 ? vec3(.75, .5, .02) : vec3(.7);`);
       s.fragmentShader = 'varying vec3 vC;\n' + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = vC;')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
     };

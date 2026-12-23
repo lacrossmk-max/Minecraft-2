@@ -1,7 +1,7 @@
 // Materialien: Boden (Luftbild + Nahdetail), Dach, Fassade, Wasser
 import * as THREE from 'three';
 
-export const U = { time: { value: 0 }, night: { value: 0 } };   // gemeinsame Uniforms
+export const U = { time: { value: 0 }, night: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, sky: { value: new THREE.Color() }, hor: { value: new THREE.Color() } };   // gemeinsame Uniforms
 
 const NOISE = /* glsl */`
 float h21(vec2 p){ uvec2 q = floatBitsToUint(p + 1.5); q = q * 1664525u + 1013904223u; q.x += q.y * 1664525u; q.y += q.x * 1664525u; q ^= q >> 16u; q.x += q.y * 1664525u; return float((q.x ^ (q.x >> 16u)) & 0xffffffu) / 16777216.; }
@@ -10,16 +10,30 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
 float fbm(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.25 + vn(p*4.1+3.)*.125 + vn(p*8.3)*.0625; }
 `;
 
+// Oberflaechenrelief aus einer Hoehe in Metern
+const BUMP = /* glsl */`
+vec3 bump(vec3 n, vec3 p, float h, float k){ vec3 a = dFdx(p), b = dFdy(p); vec3 r1 = cross(b, n), r2 = cross(n, a); float det = dot(a, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k; float l = abs(det); float m = length(g) / max(l, 1e-9); g *= m > 1.4 ? 1.4 / m : 1.; return normalize(l * n - g); }
+`;
+// Einfache Himmels- und Horizontspiegelung fuer Glas und Wasser
+export const REFL = /* glsl */`
+uniform vec3 uSky, uHor, uSunD, uSunC;
+vec3 skyRefl(vec3 r){ float az = atan(r.z, r.x); float hz = .05 + .13 * vn(vec2(az * 5., 1.)) + .05 * vn(vec2(az * 23., 4.));
+  vec3 s = mix(uHor, uSky, pow(clamp(r.y, 0., 1.), .55)); s *= .85 + .5 * smoothstep(.45, .7, fbm(r.xz / (abs(r.y) + .25) * 1.6));
+  return mix(uHor * vec3(.16, .19, .12), s, smoothstep(hz - .015, hz + .015, r.y)) + uSunC * pow(max(dot(r, uSunD), 0.), 900.) * 6.; }
+`;
+const RU = s => { s.uniforms.uSky = U.sky; s.uniforms.uHor = U.hor; s.uniforms.uSunD = U.sunDir; s.uniforms.uSunC = U.sunCol; };
+
 const WPOS_V = ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.)).xyz;'];
 
 export function groundMaterial(map, tex, world) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tM: { value: tex.mask }, uSize: { value: new THREE.Vector2(world.w, world.h) } });
+    Object.assign(s.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tS: { value: tex.stones }, tM: { value: tex.mask }, uSize: { value: new THREE.Vector2(world.w, world.h) } });
     s.vertexShader = 'varying vec3 vW; varying vec3 vG;\n' + s.vertexShader.replace(...WPOS_V).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vG = objectNormal;');
-    s.fragmentShader = 'varying vec3 vW; varying vec3 vG; uniform sampler2D tG, tD, tM; uniform vec2 uSize;\n' + NOISE + s.fragmentShader
+    s.fragmentShader = 'varying vec3 vW; varying vec3 vG; uniform sampler2D tG, tD, tM, tS; uniform vec2 uSize; vec2 gN; float gR;\n' + NOISE + s.fragmentShader
       .replace('#include <map_fragment>', /* glsl */`
-        vec3 o = texture2D(map, vMapUv).rgb;
+        vec3 o = texture2D(map, vMapUv).rgb; gN = vec2(0.);
+        o = max(o + (o - texture2D(map, vMapUv, 1.6).rgb) * .7, o * .45);      // Luftbild nachschaerfen
         vec4 mk = texture2D(tM, vW.xz / uSize);
         float dist = length(vW - cameraPosition);
         float nearK = 1. - smoothstep(12., 90., dist);
@@ -31,29 +45,43 @@ export function groundMaterial(map, tex, world) {
         float under = smoothstep(.25, .75, mk.r) * (1. - mk.g) * (1. - .85 * smoothstep(70., 190., dist));
         o = mix(o, floorC, under * .92);
         // im Luftbild eingebrannte Schlagschatten aufhellen (Schatten kommen aus der Echtzeitsonne)
-        float lum = dot(o, vec3(.3, .59, .11)), shd = 1. - smoothstep(.012, .11, lum);
-        o = mix(o, vec3(lum), mk.g * .35);
-        o = mix(o, vec3(.155, .155, .158) * (.85 + .3 * n1), shd * mk.g * .8);
         vec3 av = texture2D(map, vMapUv, 5.).rgb; float avG = smoothstep(.08, .22, (av.g - max(av.r, av.b)) / (av.g + .004));   // Umgebung gruen oder befestigt?
+        float sat = (max(o.r, max(o.g, o.b)) - min(o.r, min(o.g, o.b))) / (max(o.r, max(o.g, o.b)) + .01);
+        mk.g = max(mk.g, (1. - avG) * (1. - mk.r) * (1. - mk.b) * (1. - smoothstep(.22, .45, sat)) * midK);      // auch Plaetze und Einfahrten sind Belag
+        float lum = dot(o, vec3(.3, .59, .11)), la = max(dot(av, vec3(.3, .59, .11)), .1), shd = max(1. - smoothstep(.012, .11, lum), 1. - smoothstep(.4, .95, lum / la));
+        o = mix(o, vec3(lum), mk.g * .35);
+        o = mix(o, vec3(.155, .155, .158) * (.85 + .3 * n1), shd * mk.g * .88);
         o = mix(o, mix(vec3(.15), vec3(.055, .078, .026), avG) * (.7 + .6 * n1), (1. - smoothstep(.008, .045, lum)) * (1. - mk.g) * (1. - mk.r) * .65);
         // Nahdetail: Struktur je nach Untergrund, Farbe bleibt die des Luftbilds
         float gr = smoothstep(.02, .16, (o.g - max(o.r, o.b)) / (o.g + .004)) * (1. - mk.g);
-        vec3 gt = texture2D(tG, vW.xz * .55).rgb; float gl = dot(gt, vec3(.333)) / .052;
+        // ausgefranster statt verschwommener Rand zwischen Gras und Belag
+        gr = mix(gr, smoothstep(.36, .62, gr + (h21(floor(vW.xz * 45.)) * .4 + vn(vW.xz * 7.) * .6 - .5) * .75), nearK);
+        vec2 gu = vW.xz * .55, gv = mat2(.8, .6, -.6, .8) * vW.xz * .23; vec3 gt = mix(texture2D(tG, gu).rgb, texture2D(tG, gv).rgb, .42); float gl = dot(gt, vec3(.333)) / .052;
         o *= mix(1., clamp(mix(1., gl, .8), .35, 1.9), gr * nearK * (1. - under));
         o *= mix(1., .78 + .5 * n1, gr * midK * .6);
         // Asphalt: Koernung und feine Risse
-        float grain = h21(floor(vW.xz * 90.)) * .5 + h21(floor(vW.xz * 34.)) * .5;
+        vec4 s1 = texture2D(tS, vW.xz * 1.35), s2 = texture2D(tS, mat2(.8, .6, -.6, .8) * vW.xz * .47);
+        float grain = clamp((s1.r * .7 + s2.r * .3) * 1.7 - .5, 0., 1.6);
         float hard = mk.g * (1. - gr);
-        o *= mix(1., .84 + .32 * grain, hard * (1. - smoothstep(4., 26., dist)));
+        float hk = hard * (1. - smoothstep(9., 48., dist));
+        o *= mix(1., .62 + .78 * grain, hk);
+        // Haarrisse und Flickstellen
+        vec2 cq = vW.xz * .42 + n2 * .5; float cr = abs(vn(cq) - .5) + abs(vn(cq * 2.1 + 5.) - .5) * .35; o *= 1. - .42 * hk * (1. - smoothstep(.004, .017, cr)) * smoothstep(.42, .58, n1);
+        gN += ((s1.gb - .502) * 1.5 + (s2.gb - .502) * .8) * hk;
+        float gk = nearK * (1. - mk.g), ge = 1. / 512.; if (gk > .01) { vec2 du = vW.xz * .31; vec2 gg = vec2(dot(texture2D(tG, gu + vec2(ge * 2., 0.)).rgb - texture2D(tG, gu - vec2(ge * 2., 0.)).rgb, vec3(1.)), dot(texture2D(tG, gu + vec2(0., ge * 2.)).rgb - texture2D(tG, gu - vec2(0., ge * 2.)).rgb, vec3(1.))) * 2.2 * gr * (1. - under);
+          gg += vec2(dot(texture2D(tD, du + vec2(ge * 2., 0.)).rgb - texture2D(tD, du - vec2(ge * 2., 0.)).rgb, vec3(1.)), dot(texture2D(tD, du + vec2(0., ge * 2.)).rgb - texture2D(tD, du - vec2(0., ge * 2.)).rgb, vec3(1.))) * 2. * under; gN += gg * gk; }
+        gR = mix(1., .8 - .16 * s1.a, mk.g * (1. - gr));
         o *= mix(1., .93 + .16 * n2, hard * midK);
         o *= mix(1., .65 + .8 * h21(floor(vW.xz * 22.)), mk.b * (1. - smoothstep(6., 40., dist)) * .7);
+        gN += (texture2D(tS, vW.xz * .33).gb - .502) * 2.6 * mk.b * (1. - smoothstep(10., 50., dist));
         // Boeschungen und Stuetzmauern: dort ist das Luftbild verschmiert
         float steep = (1. - smoothstep(.72, .92, normalize(vG).y)) * (1. - under) * midK;
         vec2 sq = vec2(abs(vG.x) > abs(vG.z) ? vW.z : vW.x, vW.y);
         vec3 stoneC = vec3(.27, .255, .23) * (.7 + .5 * fbm(sq * vec2(1.6, 3.2))) * (.86 + .28 * h21(floor(sq * 60.)));
         o = mix(o, mix(stoneC, texture2D(tG, sq * .55).rgb * vec3(1.3, 1.35, 1.1), clamp(gr + smoothstep(.45, .6, n1) * .6, 0., 1.)), steep * .9);
         diffuseColor.rgb *= o;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .86, mk.g);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - (viewMatrix * vec4(gN.x, 0., gN.y, 0.)).xyz);');
   };
   m.customProgramCacheKey = () => 'ground';
   return m;
@@ -64,12 +92,12 @@ export function roofMaterial(map) {
   m.onBeforeCompile = s => {
     s.vertexShader = 'varying vec3 vW; flat varying vec3 vN2; attribute vec2 aKind; flat varying vec2 vK;\n' + s.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = transformed; vN2 = normal; vK = aKind;');
-    s.fragmentShader = 'varying vec3 vW; flat varying vec3 vN2; flat varying vec2 vK;\n' + NOISE + s.fragmentShader
+    s.fragmentShader = 'varying vec3 vW; flat varying vec3 vN2; flat varying vec2 vK; float gH;\n' + NOISE + BUMP + s.fragmentShader
       .replace('#include <map_fragment>', /* glsl */`
         vec3 o = texture2D(map, vMapUv).rgb;
         float dist = length(vW - cameraPosition);
         float slope = 1. - vN2.y;
-        float bump = 0.;
+        gH = 0.;
         if (slope > .035) {
           // Ziegelreihen quer zur Falllinie
           vec2 dn = normalize(vN2.xz + 1e-5); float dw = dot(vW.xz, dn) / max(vN2.y, .3), al = dot(vW.xz, vec2(-dn.y, dn.x));
@@ -77,10 +105,12 @@ export function roofMaterial(map) {
           float cf = fract(al / .24 + mod(ri, 2.) * .5), cid = h21(vec2(ri, floor(al / .24 + mod(ri, 2.) * .5)));
           float k = 1. - smoothstep(14., 70., dist);
           float sh = mix(1., .62 + .38 * smoothstep(0., .28, 1. - rf), 1.) * (.86 + .14 * sin(cf * 3.1416));
-          o *= mix(1., sh * (.88 + .3 * cid) * 1.1, k);
+          o *= mix(1., sh * (.8 + .42 * cid) * 1.1, k);
+          float fw = fwidth(dw / .34); gH = ((1. - rf) * .03 * (1. - smoothstep(.0, .12 + fw, rf - .88 + fw)) + .022 * abs(sin(cf * 3.1416)) + .006 * cid) * (1. - smoothstep(10., 45., dist)) * (1. - smoothstep(.12, .4, max(fw, fwidth(al / .24))));
         } else o *= mix(1., .78 + .44 * h21(floor(vW.xz * 26.)), (1. - smoothstep(5., 40., dist)) * .7);
         if (!gl_FrontFacing) o = vec3(.21, .14, .085) * (.75 + .4 * vn(vec2(dot(vW.xz, vec2(7.)), 1.)));  // Dachuntersicht: Holz
-        diffuseColor.rgb *= o;`);
+        diffuseColor.rgb *= o;`)
+      .replace('#include <normal_fragment_maps>', 'normal = bump(normal, -vViewPosition, gH, 1.);');
   };
   m.customProgramCacheKey = () => 'roof';
   return m;
@@ -90,13 +120,13 @@ export function roofMaterial(map) {
 export function wallMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .92, metalness: 0 });
   m.onBeforeCompile = s => {
-    s.uniforms.uNight = U.night;
-    s.vertexShader = 'attribute vec4 aWall; attribute vec2 aKind; varying vec2 vA; flat varying vec2 vB; flat varying vec2 vK; varying vec3 vW;\n' + s.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vA = aWall.xy; vB = aWall.zw; vK = aKind; vW = transformed;');
+    s.uniforms.uNight = U.night; RU(s);
+    s.vertexShader = 'attribute vec4 aWall; attribute vec2 aKind; flat varying vec3 vN2; varying vec2 vA; flat varying vec2 vB; flat varying vec2 vK; varying vec3 vW;\n' + s.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vA = aWall.xy; vB = aWall.zw; vK = aKind; vW = transformed; vN2 = normal;');
     s.fragmentShader = /* glsl */`
-      varying vec2 vA; flat varying vec2 vB; flat varying vec2 vK; varying vec3 vW; uniform float uNight;
-      ${NOISE}
-      float gRough; vec3 gEmis;
+      flat varying vec3 vN2; varying vec2 vA; flat varying vec2 vB; flat varying vec2 vK; varying vec3 vW; uniform float uNight;
+      ${NOISE}${BUMP}${REFL}
+      float gRough, gH; vec3 gEmis, gRefl;
       vec3 srgb(float r, float g, float b){ return pow(vec3(r, g, b) / 255., vec3(2.2)); }
       vec3 plaster(float s){
         float r = fract(s * 7.31);
@@ -112,23 +142,36 @@ export function wallMaterial() {
       }
       // weiche Rechteckmaske; e = Kantenbreite in Metern (Antialiasing)
       float box(vec2 p, vec2 a, vec2 b, vec2 e){ vec2 q = smoothstep(a - e, a + e, p) * (1. - smoothstep(b - e, b + e, p)); return q.x * q.y; }
+      // Zimmer hinter der Scheibe: Strahl gegen Boden, Decke und Waende
+      vec3 room3(vec2 o, vec3 d, float w, float id, out float lamp){
+        vec3 q = vec3(o.x + w * .5, o.y, 0.); vec3 iv = 1. / (abs(d) + 1e-4) * sign(d + 1e-6);
+        float tx = ((d.x > 0. ? w : 0.) - q.x) * iv.x, ty = ((d.y > 0. ? 2.55 : 0.) - q.y) * iv.y, dp = 3. + 1.6 * id, tz = dp * iv.z, t = min(tx, min(ty, tz)); vec3 h = q + d * t;
+        vec3 wc = mix(vec3(.62, .58, .5), vec3(.5, .54, .56), step(.5, fract(id * 7.))), c = wc;
+        if (t == ty) c = d.y > 0. ? vec3(.72) : mix(vec3(.3, .18, .09), vec3(.36, .33, .3), step(.6, fract(id * 3.7))) * (.8 + .3 * h21(vec2(floor(h.x * 7.), id)));
+        else if (t == tz) { vec2 g = abs(h.xy - vec2(w * (.3 + .4 * fract(id * 5.3)), 1.55)); if (g.x < .42 && g.y < .3) c = g.x < .37 && g.y < .25 ? vec3(.2 + .5 * fract(id * 13.), .35, .2 + .4 * fract(id * 19.)) * (.6 + .5 * vn(h.xy * 6.)) : vec3(.07); if (h.y < .08) c = vec3(.7); }
+        // ein Moebelstueck davor
+        float fz = 1.2 + fract(id * 9.) * 1.2, ft = fz * iv.z; vec3 f = q + d * ft; float fh = .75 + 1.1 * step(.6, fract(id * 23.)), fx = w * (.2 + .6 * fract(id * 31.));
+        if (ft < t && f.y < fh && abs(f.x - fx) < .55) { c = mix(vec3(.26, .15, .08), vec3(.42, .4, .38), step(.5, fract(id * 41.))); h = f; }
+        lamp = .35 + 1.3 / (1. + 1.1 * dot(h - vec3(w * .5, 2.1, 1.7), h - vec3(w * .5, 2.1, 1.7)));
+        return c * exp(-h.z * .5);
+      }
       vec3 facade(){
         float u = vA.x, v = vA.y, len = vB.x, eave = vB.y;
         float door = step(9.5, vK.x), kind = vK.x - 10. * door, s = vK.y / 255.;
         vec2 e = max(fwidth(vec2(u, v)), vec2(.004)) * .7;
         float s2 = fract(s * 13.7), s3 = fract(s * 29.3), s4 = fract(s * 51.1);
-        vec3 c = plaster(s); gRough = .93; gEmis = vec3(0.);
+        vec3 c = plaster(s); gRough = .93; gEmis = gRefl = vec3(0.); gH = 0.; vec3 rd = normalize(vW - cameraPosition), rt = vec3(dot(rd, vec3(-vN2.z, 0., vN2.x)), rd.y, max(-dot(rd, vN2), .06));
         float dist = length(vW - cameraPosition), nearK = 1. - smoothstep(10., 45., dist);
         if (kind < 1.5 && kind > .5 && s2 < .55) {                                  // Holzschopf
           float pl = fract(u / .16); c = mix(srgb(122., 88., 58.), srgb(86., 66., 48.), s3) * (.8 + .4 * h21(vec2(floor(u / .16), s)));
-          c *= mix(1., .55 + .45 * smoothstep(0., .1, pl), nearK);
+          c *= mix(1., .55 + .45 * smoothstep(0., .1, pl), nearK); gH = .012 * smoothstep(0., .1, pl);
         } else if (kind > 1.5 && kind < 2.5) {                                       // Gewerbe: Blechpaneel
           c = mix(srgb(206., 209., 210.), srgb(150., 158., 166.), step(.5, s2));
-          c *= mix(1., .88 + .12 * sin(u * 31.4), nearK * .8); gRough = .55;
+          c *= mix(1., .88 + .12 * sin(u * 31.4), nearK * .8); gRough = .5; gH = .018 * sin(u * 31.4);
         } else if (kind > 4.5) {                                                     // Naturstein
           vec2 g = vec2(u / .62, v / .34); float r = floor(g.y); g.x += .5 * mod(r, 2.); vec2 f = fract(g);
           float id = h21(vec2(floor(g.x), r)); c = mix(srgb(168., 158., 138.), srgb(128., 120., 106.), id) * (.85 + .3 * fbm(vec2(u, v) * 5.));
-          c *= mix(1., mix(.55, 1., smoothstep(0., .08, f.x) * smoothstep(0., .12, f.y)), 1. - smoothstep(20., 90., dist));
+          gH = .03 * smoothstep(0., .1, f.x) * smoothstep(0., .16, f.y) * (.6 + .6 * vn(vec2(u, v) * 9.)); c *= mix(1., mix(.55, 1., smoothstep(0., .08, f.x) * smoothstep(0., .12, f.y)), 1. - smoothstep(20., 90., dist));
         } else if (kind < .5 && s4 > .86 && eave > 4.5) {                             // Obergeschoss Holz
           float up = smoothstep(2.75 - e.y, 2.75 + e.y, v); float pl = fract(v / .18);
           vec3 w = mix(srgb(120., 82., 50.), srgb(94., 66., 44.), s3) * (.85 + .3 * h21(vec2(floor(v / .18), floor(u / 2.4))));
@@ -138,6 +181,8 @@ export function wallMaterial() {
         if (kind < 4.5) {
           c *= .95 + .09 * fbm(vec2(u * .6, v * .35) + s * 40.);
           c *= mix(1., .93 + .14 * h21(floor(vec2(u, v) * 70.)), nearK * step(kind, 1.5) * .7);
+          if (kind < 4.) { float pg = vn(vec2(u, v) * 95.) * .6 + vn(vec2(u, v) * 210.) * .4; gH += .0035 * pg * (1. - smoothstep(3., 16., dist)); c *= mix(1., .9 + .2 * pg, (1. - smoothstep(3., 16., dist)) * .6); }
+          c *= 1. - .07 * smoothstep(.55, .85, vn(vec2(u * 2.6, v * .16) + s * 9.)) * smoothstep(0., 2.5, v);   // Laeufer vom Regen
           float so = 1. - smoothstep(.42 - e.y, .42 + e.y, v);
           c = mix(c, srgb(140., 136., 130.) * (.9 + .2 * vn(vec2(u, v) * 9.)), so * step(eave, 60.) * .85);
         }
@@ -156,7 +201,7 @@ export function wallMaterial() {
             float gl = box(vec2(u, v), vec2(c0 - .22, 1.2), vec2(c0 + .22, 1.85), e); dc = mix(dc, vec3(.03, .04, .045), gl);
             dc = mix(dc, vec3(.5), box(vec2(u, v), vec2(c0 + .36, 1.0), vec2(c0 + .46, 1.06), e));
           }
-          dc *= .72 + .28 * smoothstep(0., .22, h - v);
+          dc *= .72 + .28 * smoothstep(0., .22, h - v); gH = mix(gH, gar ? -.06 + .012 * smoothstep(0., .1, fract(v / .45)) : -.08, dr);
           c = mix(c, srgb(206., 202., 194.), fr); c = mix(c, dc, dr); gRough = mix(gRough, .55, dr);
         }
         // ---------- Fenster ----------
@@ -187,10 +232,13 @@ export function wallMaterial() {
               float sw = ww * .48; float sL = box(p, vec2(a.x - sw - .03, y0), vec2(a.x - .03, y1), e) + box(p, vec2(b.x + .03, y0), vec2(b.x + sw + .03, y1), e);
               sc *= mix(1., .6 + .4 * smoothstep(0., .5, fract(lv / .07)), 1. - smoothstep(5., 22., dist));
               float shd = box(p, vec2(a.x - sw - .03, y0 - .06), vec2(b.x + sw + .1, y1), e * 2.); c *= 1. - .22 * shd * (1. - inW);
-              c = mix(c, sc, clamp(sL, 0., 1.));
+              sL = clamp(sL, 0., 1.); c = mix(c, sc, sL); gH = mix(gH, .035 + .0025 * abs(fract(lv / .07) - .5), sL); gRough = mix(gRough, .6, sL);
             } else c = mix(c, c * 1.12, box(p, a - .12, b + .12, e) * .7);               // Einfassung
-            float sill = box(p, vec2(a.x - .08, y0 - .07), vec2(b.x + .08, y0), e); c = mix(c, srgb(196., 192., 184.), sill * (tall ? 0. : 1.));
+            float sill = box(p, vec2(a.x - .08, y0 - .07), vec2(b.x + .08, y0), e); c = mix(c, srgb(196., 192., 184.), sill * (tall ? 0. : 1.)); gH = mix(gH, .05, sill);
             c *= 1. - .28 * box(p, vec2(a.x - .05, y0 - .3), vec2(b.x + .05, y0 - .07), vec2(e.x, .1)) * (tall ? 0. : 1.);
+            // Tiefe: Fenster liegt hinter der Fassade, die Leibung wird sichtbar
+            float D = (kind > 3.5 ? .34 : .13) * (1. - smoothstep(45., 90., dist)); vec2 ps = p + rt.xy / rt.z * D; float inO = box(ps, a, b, e); vec3 wallC = c;
+            lu = ps.x; lv = ps.y;
             // Rahmen, Sprossen, Glas
             vec3 fc = s2 > .8 ? srgb(88., 62., 42.) : srgb(238., 238., 234.);
             float g = 0.; float halfW = (b.x - a.x) * .5; int pn = ww > 1.7 ? 3 : 2; float pw = (b.x - a.x) / float(pn);
@@ -198,20 +246,22 @@ export function wallMaterial() {
             if (kind > 3.5) fc = srgb(70., 66., 60.);
             c = mix(c, fc, inW);
             float depth = smoothstep(0., .16, b.y - lv) * smoothstep(0., .1, lu - a.x);  // Leibungsschatten
-            c *= mix(1., .55 + .45 * depth, inW);
+            c *= mix(1., .62 + .38 * depth, inW);
             // Innenraum: Vorhang oder dunkel, Raffstoren
-            float id2 = fract(id * 17.3); vec3 room = vec3(.018, .02, .022) + .02 * vn(p * 3. + id * 30.);
+            float id2 = fract(id * 17.3); float lamp; vec3 rm = room3(vec2(lu, lv + (kind > 3.5 ? -1. : 0.)), rt, max(sp, 2.6), id, lamp); vec3 room = rm * .11;
             float cur = step(.5, id2) * step(.62, abs(lu) / halfW * .8 + .15 * sin(lu * 40.) * .2 + .1); room = mix(room, vec3(.34, .33, .3) * (.8 + .2 * sin(lu * 55.)), cur * .8);
-            float bl = step(.8, id2) * smoothstep(0., .02, lv - mix(y0, y1, fract(id2 * 9.))); room = mix(room, vec3(.42, .42, .4) * (.7 + .3 * smoothstep(0., .5, fract(lv / .08))), bl);
-            c = mix(c, room, g); gRough = mix(gRough, .06, g * (1. - bl * .8));
-            float lit = step(.52, fract(id * 91.7)) * uNight; gEmis += vec3(1., .67, .34) * g * lit * (.45 + .5 * id2) * (.7 + .3 * cur) * (1. - .6 * bl);
+            float bl = step(.8, id2) * smoothstep(0., .02, lv - mix(y0, y1, fract(id2 * 9.))); vec3 lc = mix(rm * lamp, vec3(.62, .55, .42), cur * .8); lc = mix(lc, vec3(.3, .27, .2), bl); room = mix(room, vec3(.42, .42, .4) * (.7 + .3 * smoothstep(0., .5, fract(lv / .08))), bl);
+            c = mix(c, room, g); gRough = mix(gRough, .07, g);
+            c = mix(c, wallC * (abs(ps.x) > ww * .5 ? .62 : (ps.y > b.y ? .4 : .8)), inW * (1. - inO)); g *= inO;
+            float lit = step(.52, fract(id * 91.7)) * uNight; gEmis += vec3(1., .7, .4) * lc * g * lit * (.7 + .8 * id2);
+            vec3 gn = normalize(vN2 + .006 * vec3(vn(ps * 3. + id * 9.) - .5, vn(ps * 2.3 + 4.) - .5, vn(ps * 2.7 + id) - .5) * 2.); float fr = .07 + .93 * pow(1. - clamp(dot(-rd, gn), 0., 1.), 5.); gRefl += skyRefl(reflect(rd, gn)) * min(fr * 1.7, 1.) * g; gH = mix(gH, 0., inW);
           }
           // Balkonbruestung
           if (kind > 2.5 && kind < 3.5) {
             float bc = floor(u / sp), isB = step(abs(mod(bc, 3.) - 1.), .4) * step(1., r) * step(r, rows - .5) * step(4.5, len);
             float bb = box(vec2(u - (bc + .5) * sp, lv), vec2(-sp * .5, -.14), vec2(sp * .5, .95), e) * isB;
             vec3 bcC = s4 < .5 ? srgb(214., 212., 206.) : srgb(150., 156., 160.); bcC *= lv < .02 ? .72 : (.84 + .16 * smoothstep(.0, .3, abs(fract(u / .11) - .5)));
-            c = mix(c, bcC * (.86 + .14 * lv), bb); gRough = mix(gRough, .7, bb); gEmis *= 1. - bb;
+            c = mix(c, bcC * (.86 + .14 * lv), bb); gRough = mix(gRough, .7, bb); gEmis *= 1. - bb; gRefl *= 1. - bb; gH = mix(gH, .06 + .01 * step(.15, abs(fract(u / .11) - .5)), bb);
           }
         }
         // Umgebungsverschattung am Boden und unter der Traufe
@@ -222,7 +272,8 @@ export function wallMaterial() {
     ` + s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = facade();')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += gEmis * 2.2;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += gEmis * 2.2 + gRefl;')
+      .replace('#include <normal_fragment_maps>', 'normal = bump(normal, -vViewPosition, gH * (1. - smoothstep(14., 55., length(vViewPosition))), 1.);');
   };
   m.side = THREE.DoubleSide;
   return m;
@@ -233,9 +284,9 @@ export function waterMaterial(kind) {
     color: [0x23423a, 0x3c4a3c, 0x3fa8b8][kind], roughness: .07, metalness: .05, transparent: true, opacity: [.93, .72, .85][kind],
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = s => {
-    s.uniforms.uT = U.time;
+    s.uniforms.uT = U.time; RU(s);
     s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace(...WPOS_V);
-    s.fragmentShader = 'varying vec3 vW; uniform float uT;\n' + NOISE + s.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */`
+    s.fragmentShader = 'varying vec3 vW; uniform float uT;\n' + NOISE + REFL + s.fragmentShader.replace('#include <emissivemap_fragment>', 'vec3 wv = normalize(vW - cameraPosition); float wf = .03 + .97 * pow(1. - clamp(dot(-wv, wn), 0., 1.), 5.); totalEmissiveRadiance += skyRefl(reflect(wv, wn)) * wf; diffuseColor.a = mix(diffuseColor.a, 1., wf);').replace('#include <normal_fragment_maps>', /* glsl */`
       vec2 q = vW.xz * 1.1; float ee = .08;
       #define WV(p) (vn((p) + vec2(uT * .5, uT * .22)) + .5 * vn((p) * 2.3 - vec2(uT * .4, uT * .7)))
       float w0 = WV(q); vec3 wn = normalize(vec3((w0 - WV(q + vec2(ee, 0.))) * .9, 1., (w0 - WV(q + vec2(0., ee))) * .9));

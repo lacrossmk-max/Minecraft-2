@@ -18,9 +18,11 @@ function shell(sections, n = 14) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
+export const SHINY = [];   // bekommen eine kraeftigere Himmelsspiegelung
 export function makeCar(color) {
   const car = new THREE.Group(), paint = new THREE.MeshPhysicalMaterial({ color, roughness: .32, metalness: .45, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x0b0f12, roughness: .03, metalness: .1, clearcoat: 1, side: THREE.DoubleSide }), dark = std(0x141516, .75), chrome = std(0xc8ccd0, .18, 1);
+  SHINY.push([paint, .55], [glass, .9], [chrome, 1.3]);
   const add = (g, m, x = 0, y = 0, z = 0, p = car) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
   // Unterkoerper
   add(shell([[-2.12, .74, -.12, .38, .05], [-2.02, .84, -.2, .52, .06], [-1.6, .89, -.22, .57, .06], [-.6, .9, -.22, .57, .05], [.7, .9, -.22, .55, .05], [1.35, .89, -.22, .5, .07], [1.85, .84, -.2, .4, .1], [2.08, .72, -.14, .24, .1]]), paint);

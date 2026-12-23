@@ -143,6 +143,7 @@ for bi, (tri, nr, art) in enumerate(info):
         q = tri[idx].reshape(-1, 3); U = q @ ux; u0, u1 = U.min(), U.max(); L_ = u1 - u0
         m = q[(U < u0 + .15) | (U > u1 - .15)]
         eave = min(q[U < u0 + .15][:, 1].max(), q[U > u1 - .15][:, 1].max()) - base
+        eave = max(eave, .82 * ar[idx].sum() / 2 / max(L_, .1) + min(q[:, 1].min() - base, 0))   # niedrige Randstuecke sollen nicht die Fenster kosten
         mid = q[:, [0, 2]].mean(0) + nn[[0, 2]] * 1.0
         x, z = int(np.clip(mid[0], 0, W - 1)), int(np.clip(mid[1], 0, H - 1))
         inside = fp.buffer(-0.3).contains(shapely.Point(mid))
@@ -270,7 +271,7 @@ for i in range(6):
     for j in range(12):
         sq = shapely.box(i * T, j * T, i * T + T, j * T + T)
         k = ((fb[:, 0] // T == i) & (fb[:, 1] // T == j)).sum()
-        if muni.intersection(sq).area > 5000 and k >= 3: hi.append([i, j])
+        if muni.buffer(60).intersection(sq).area > 4000 or k >= 60: hi.append([i, j])
 json.dump(hi, open(work + '/hi.json', 'w'))
 border = [round(v) for p in muni.simplify(3).exterior.coords for v in p]
 json.dump(dict(w=W, h=H, base=BASE, tile=T, margin=16, hi=hi, nb=int(len(P)), nt=len(allt), ranges=ranges, water=water, lamps=lamps, furniture=inf, streets=streets, signs=signs, border=border),
