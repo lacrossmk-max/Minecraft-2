@@ -33,7 +33,8 @@ class App {
     this.veg = new Vegetation(this.world, this.tex, this.scene, r, Q); bar(.94);
     this.phys = new Physics(); await this.phys.init(this.world, this.scene);
     this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
-    const p = (qs.get('pos') || '').split(',').map(Number);
+    let back = ''; try { back = sessionStorage.getItem('sw_pos') || ''; sessionStorage.removeItem('sw_pos'); } catch { /* privat */ }
+    const p = (qs.get('pos') || back).split(',').map(Number);
     if (p.length >= 3) { this.goto(p[0], p[1], p[2]); if (p[3]) { this.fly = true; this.pos.y = p[3]; } this.pitch = p[4] ? p[4] * Math.PI / 180 : 0; } else this.goto(...this.free(PLACES[0][1], PLACES[0][2]), PLACES[0][3]);
     bar(1); this.last = performance.now(); this.frames = 0;
     $('load').classList.add('gone'); r.setAnimationLoop(t => this.loop(t)); window.app = this;
@@ -165,7 +166,7 @@ class App {
     addEventListener('keydown', e => { if (e.repeat) return; K[e.code] = 1; this.audio.wake(); const c = e.code;
       if (c === 'KeyE') this.useCar(); if (c === 'KeyF') this.toggleFly(); if (c === 'KeyB' || c === 'KeyG') this.throwBall(); if (c === 'KeyM') this.showMenu(); if (c === 'KeyR' && this.car) this.flip(); if (c === 'KeyV') this.cockpit = !this.cockpit; if (['Space', 'ArrowUp', 'ArrowDown'].includes(c)) e.preventDefault(); });
     addEventListener('keyup', e => { K[e.code] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; });
-    cv.addEventListener('click', () => { this.audio.wake(); if (!touch) cv.requestPointerLock?.(); });
+    cv.addEventListener('click', () => { this.audio.wake(); if (!touch) cv.requestPointerLock?.()?.catch?.(() => {}); });
     const look = (dx, dy, s) => { if (this.car) { this.camYaw -= dx * s; this.lookT = 2; } else this.yaw -= dx * s; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * s)); };
     addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0021); });
     addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === cv) this.throwBall(); });
@@ -188,7 +189,7 @@ class App {
   menu() {
     for (const [n, x, z, a] of PLACES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { this.fly = false; document.body.classList.remove('flying'); this.goto(...this.free(x, z), a); this.showMenu(false); }; $('places').append(b); }
     $('time').oninput = e => this.setTime(+e.target.value); $('bmenu').onclick = () => this.showMenu(); $('close').onclick = () => this.showMenu(false);
-    $('qual').value = qName; $('qual').onchange = e => { try { localStorage.setItem('sw_quality', e.target.value); } catch { /* privat */ } location.search = '?q=' + e.target.value + `&pos=${this.pos.x.toFixed(0)},${this.pos.z.toFixed(0)},${(-this.yaw * 180 / Math.PI).toFixed(0)}`; };
+    $('qual').value = qName; $('qual').onchange = e => { try { localStorage.setItem('sw_quality', e.target.value); } catch { /* privat */ } try { sessionStorage.setItem('sw_pos', [this.pos.x.toFixed(0), this.pos.z.toFixed(0), (-this.yaw * 180 / Math.PI).toFixed(0)]); } catch { /* privat */ } qs.has('q') ? location.search = '' : location.reload(); };
     $('snd').onchange = e => this.audio.mute(!e.target.checked);
   }
   minimap() {
