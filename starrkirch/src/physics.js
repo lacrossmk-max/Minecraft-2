@@ -17,6 +17,7 @@ export class Physics {
     const n = world.nb, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
     w.createCollider(R.ColliderDesc.trimesh(world.b.pos, idx).setFriction(.8));
     if (edges && edges.i.length) w.createCollider(R.ColliderDesc.trimesh(Float32Array.from(edges.v), Uint32Array.from(edges.i)).setFriction(1));    // Trottoirs, Treppen, Gleisbett
+    for (const [x, y, z, a, h, c, yaw] of world.solids || []) w.createCollider(R.ColliderDesc.cuboid(a, h, c).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setFriction(.8));    // Mauern, Zaeune
     // unsichtbarer Rand
     const wall = (x, z, a, b) => w.createCollider(R.ColliderDesc.cuboid(a, 400, b).setTranslation(x, 200, z));
     wall(-1, world.h / 2, 3, world.h); wall(world.w + 1, world.h / 2, 3, world.h); wall(world.w / 2, -1, world.w, 3); wall(world.w / 2, world.h + 1, world.w, 3);

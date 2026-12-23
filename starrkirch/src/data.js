@@ -1,5 +1,7 @@
 // Laden und Entpacken der Weltdaten
 import { carve, RUETLI_IN as RI } from './ruetli.js';
+import { wallGroups } from './house.js';
+import { assign } from './fotohaus.js';
 export const A = 'assets/';
 
 export async function bin(name) {
@@ -31,9 +33,9 @@ export class World {
     const take = (T, k) => { const a = new T(bld.slice(o, o + n * k * T.BYTES_PER_ELEMENT)); o += n * k * T.BYTES_PER_ELEMENT; return a; };
     this.b = { pos: take(Float32Array, 3), nor: take(Int8Array, 3), wall: take(Int16Array, 4), kind: take(Uint8Array, 2) };
     // Haeuser mit bekannter Fassade: [Ausschnitt x0, z0, x1, z1, Farbnummer, Seed fuer Fensterteilung, Art oder -1]
-    for (const [x0, z0, x1, z1, ov, sd, art] of [[903, 626, 924, 646, 1, 8, 0], [891, 632, 903.2, 646, 1, 23, 0], [893, 655, 908, 683, 2, 10, 0], [1027, 536, 1037, 547, 3, 31, 0], [671, 593, 690, 611, 4, 168, 3]]) {
+    for (const [x0, z0, x1, z1, ov, sd, art] of [[903, 626, 924, 646, 1, 8, 0], [891, 632, 903.2, 646, 1, 23, 0], [1027, 536, 1037, 547, 3, 31, 0]]) {
       const b = this.b; for (let i = 0; i < b.kind.length / 2; i += 3) { const x = (b.pos[i * 3] + b.pos[i * 3 + 3] + b.pos[i * 3 + 6]) / 3, z = (b.pos[i * 3 + 2] + b.pos[i * 3 + 5] + b.pos[i * 3 + 8]) / 3; if (x < x0 || x > x1 || z < z0 || z > z1) continue; for (let q = i; q < i + 3; q++) { const k = b.kind[q * 2]; b.kind[q * 2 + 1] = sd; if (k < 20) b.kind[q * 2] = (k > 9 ? 10 : 0) + art + 20 * ov; } } }
-    carve(this);
+    assign(this, wallGroups(this.b, this.nb)); carve(this);
     // Drehsinn der Dreiecke an die Normale anpassen
     n = this.nb; const { pos: P, nor: N, wall: Wl } = this.b;
     for (let i = 0; i < n * 3; i += 9) {

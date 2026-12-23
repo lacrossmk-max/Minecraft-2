@@ -18,7 +18,8 @@ const WIN = [
   [1, 12.67, 3.1, 1.3, 52.15, 53.45, 8, -1], [1, 12.66, 7.0, .8, 52.5, 53.4, 9, -1, 1], [1, -8.63, 4.2, 1.3, 52.2, 53.45, 11, 1],
   [0, .12, 5.95, 1.5, 52.72, 53.72, 7, 1],
 ];
-const DOOR = [.94, 2.04, 47.5, 50.46], DM = { a0: 4.7, a1: 7.2, e: 53.92, r: 55.0, f: .12 };      // Haustuere, Lukarne
+export const ruetliAt = { W, dm: { a0: 4.7, a1: 7.2, e: 53.92, r: 55.0, f: .12 } };
+const DOOR = [.94, 2.04, 47.5, 50.46], DM = ruetliAt.dm;      // Haustuere, Lukarne
 
 // Schneidet Tuer, Fenster und Lukarne aus dem Gebaeudenetz und senkt das Gelaende unter dem Boden
 export function carve(world) {

@@ -67,7 +67,7 @@ Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`
 - **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
 - **Grafikstufen:** Niedrig, Mittel (Standard am Handy), Hoch (Standard am PC), Ultra (nur für starke Grafikkarten)
 - **Restaurant Rütli begehbar:** Gaststube, Küche, Säli, WC, Lager, Treppenhaus, Wohnung und Studio mit Einrichtung, sich öffnenden Türen und beweglichen Stühlen (`src/ruetli.js`, Baukasten und Raumlicht in `src/kit3d.js`). Grundriss und Möbel sind nach Fotos und Gebäudehülle entworfen, nicht vermessen
-- **Nach Fotos eingefärbt:** Restaurant Rütli (Sandstein, Holzgiebel) und drei weitere Häuser; Fotos dienten nur als Vorlage
+- **Nach Fotos gebaut:** 269 Adressen bekommen Farbe, Stockwerke, Fensterläden, Verkleidung und Balkone aus einer Tabelle (`src/fotohaus.js`, Umrisse in `src/umriss.js`, erzeugt mit `tools/umriss.py`). Zäune, Mauern, Gauben, Tankstelle, Bäckerei und Kirchenportal stehen in `src/strassenrand.js`. Fotos dienten nur als Vorlage, Masse sind geschätzt
 - **Nahdetail:** Fensterläden mit Lamellen, Simse, Balkone, Dachrinnen und Fallrohre, Firstziegel, Kamine, Laternen, Bänke, Hydranten und Hecken aus einzelnen Blättern als echte Geometrie; Putz, Holz, Beton und Blech mit Relief, Rissen und Schmutz
 - **Licht:** weiche Sonnenschatten, Umgebungsverdeckung, Sonnenstrahlen, Überstrahlen, automatische Belichtung, Räume hinter den Fenstern
 - Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 52 MB)
