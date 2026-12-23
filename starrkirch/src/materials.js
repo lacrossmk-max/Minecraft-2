@@ -163,10 +163,15 @@ export function wallMaterial() {
       }
       vec3 facade(){
         float u = vA.x, v = vA.y, len = vB.x, eave = vB.y;
-        float door = step(9.5, vK.x), kind = vK.x - 10. * door, s = vK.y / 255.;
+        float ov = floor(vK.x / 20. + .01), kx = vK.x - 20. * ov, door = step(9.5, kx), kind = kx - 10. * door, s = vK.y / 255.;
         vec2 e = max(fwidth(vec2(u, v)), vec2(.004)) * .7;
         float s2 = fract(s * 13.7), s3 = fract(s * 29.3), s4 = fract(s * 51.1);
-        vec3 c = plaster(s); gRough = .93; gEmis = gRefl = vec3(0.); gH = 0.; vec3 rd = normalize(vW - cameraPosition), rt = vec3(dot(rd, vec3(-vN2.z, 0., vN2.x)), rd.y, max(-dot(rd, vN2), .06));
+        vec3 c = plaster(s); if (ov > .5) c = ov < 1.5 ? srgb(224., 196., 142.) : ov < 2.5 ? srgb(240., 156., 104.) : ov < 3.5 ? srgb(234., 212., 134.) : srgb(240., 241., 242.); float stoneH = 0.;
+        if (ov > .5 && ov < 1.5) {        // gelber Sandstein mit rostigen Baendern, Giebel aus Holz
+          vec2 g = vec2(u / .72, v / .36); float r = floor(g.y); g.x += .5 * mod(r, 2.) + .3 * h21(vec2(r, 4.)); vec2 f = fract(g); float id = h21(vec2(floor(g.x), r)), jw = max(.012, fwidth(g.x)), jh = max(.022, fwidth(g.y)); float jt = smoothstep(0., jw, min(f.x, 1. - f.x)) * smoothstep(0., jh, min(f.y, 1. - f.y)), nk = 1. - smoothstep(20., 90., length(vW - cameraPosition));
+          vec2 w = vec2(u, v) + id * 9.; float bd = smoothstep(.45, .8, vn(vec2(w.x * 1.1 + 1.6 * vn(w * 1.3), w.y * 9. + 2. * vn(w * vec2(1.7, 1.))))); c *= .78 + .36 * id; c = mix(c, srgb(206., 150., 88.), bd * .42); c = mix(c, srgb(236., 212., 150.), smoothstep(.6, .8, vn(w * vec2(1.7, 3.) + 8.)) * .4); c *= mix(1., mix(.8, 1., jt), nk); stoneH = .009 * jt;
+          if (v > eave + .5) { float pl = fract(u / .15); c = srgb(168., 122., 72.) * (.75 + .4 * h21(vec2(floor(u / .15), 2.))) * mix(1., .55 + .45 * smoothstep(0., .1, pl), nk); c *= .85 + .3 * vn(vec2(u * 40., v * 1.5)); stoneH = .01 * smoothstep(0., .1, pl); }
+        } gRough = .93; gEmis = gRefl = vec3(0.); gH = stoneH; vec3 rd = normalize(vW - cameraPosition), rt = vec3(dot(rd, vec3(-vN2.z, 0., vN2.x)), rd.y, max(-dot(rd, vN2), .06));
         float dist = length(vW - cameraPosition), nearK = 1. - smoothstep(10., 45., dist);
         if (kind < 1.5 && kind > .5 && s2 < .55) {                                  // Holzschopf
           float pl = fract(u / .16); c = mix(srgb(122., 88., 58.), srgb(86., 66., 48.), s3) * (.8 + .4 * h21(vec2(floor(u / .16), s)));
@@ -189,7 +194,7 @@ export function wallMaterial() {
           c *= mix(1., .93 + .14 * h21(floor(vec2(u, v) * 70.)), nearK * step(kind, 1.5) * .7);
           if (kind < 4. && (kind < .5 || kind > 2.5)) {
             vec2 q = vec2(u, v); float pk = (1. - smoothstep(5., 24., dist)) * (1. - smoothstep(.0035, .014, max(fwidth(u), fwidth(v)))), a1 = vn(q * 62. + 9. * vn(q * 11.)), a2 = vn(q * 150.), a3 = vn(q * 21.), pg = a1 * .55 + a2 * .3 + a3 * .15;
-            if (s3 > .55) { float st = vn(vec2(u * 26. + a3 * 2., v * 120.)); pg = mix(pg, st, .55); }                      // Kellenzug
+            if (s3 > .55 && (ov < .5 || ov > 1.5)) { float st = vn(vec2(u * 26. + a3 * 2., v * 120.)); pg = mix(pg, st, .55); }                      // Kellenzug
             gH += .0055 * pg * pk + .004 * vn(q * 2.4); c *= mix(1., .72 + .5 * pg, pk * .75);
             c *= .88 + .2 * fbm(q * 1.1 + s * 17.); c = mix(c, c * vec3(.93, .9, .8), smoothstep(.45, .8, fbm(q * .55 + s * 31.)) * .7);
             float ck = abs(vn(q * vec2(.95, .3) + s * 50. + .1 * vn(q * 5.) + .03 * vn(q * 23.)) - .5) / .9, cw = max(.0022, fwidth(ck)); float cr = (1. - smoothstep(cw * .4, cw * 1.6, ck)) * smoothstep(.56, .66, vn(q * .43 + s * 23.)) * pk; c *= 1. - .5 * cr; gH -= .003 * cr;
@@ -241,7 +246,7 @@ export function wallMaterial() {
             float inW = box(p, a, b, e);
             // Fensterlaeden
             if (kind < .5 && s3 < .5 && !attic) {
-              vec3 sc = s4 < .3 ? srgb(62., 92., 70.) : s4 < .5 ? srgb(112., 74., 48.) : s4 < .68 ? srgb(128., 48., 42.) : srgb(110., 124., 136.);
+              vec3 sc = s4 < .3 ? srgb(62., 92., 70.) : s4 < .5 ? srgb(112., 74., 48.) : s4 < .68 ? srgb(128., 48., 42.) : srgb(110., 124., 136.); if (ov > 1.5 && ov < 2.5) sc = srgb(228., 230., 230.);
               float sw = ww * .48; float sL = box(p, vec2(a.x - sw - .03, y0), vec2(a.x - .03, y1), e) + box(p, vec2(b.x + .03, y0), vec2(b.x + sw + .03, y1), e);
               sc *= mix(1., .6 + .4 * smoothstep(0., .5, fract(lv / .07)), 1. - smoothstep(5., 22., dist));
               float shd = box(p, vec2(a.x - sw - .03, y0 - .06), vec2(b.x + sw + .1, y1), e * 2.); c *= 1. - .22 * shd * (1. - inW);

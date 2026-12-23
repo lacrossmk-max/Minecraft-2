@@ -37,7 +37,7 @@ class App {
     this.world = new World(); await this.world.load(p => bar(p * .5));
     say('Lade Luftbilder und Texturen …'); await this.textures(p => bar(.5 + p * .3));
     say('Baue Starrkirch-Wil auf …'); await new Promise(f => setTimeout(f, 20));
-    this.sky(); this.terrain(); this.buildings(); this.water(); this.houses = buildHouses(this.world, this.scene, Q, this.photo()); U.balc.value = 150 * this.houses.k; furniture(this.world, this.scene, this.houses); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst, this.houses); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene, this.houses); this.houses.finish(); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
+    this.sky(); this.terrain(); this.buildings(); this.water(); this.houses = buildHouses(this.world, this.scene, Q, this.photo()); U.balc.value = 150 * this.houses.k; this.lettering(); furniture(this.world, this.scene, this.houses); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst, this.houses); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene, this.houses); this.houses.finish(); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
     this.veg = new Vegetation(this.world, this.tex, this.scene, r, Q); bar(.94);
     this.phys = new Physics(); await this.phys.init(this.world, this.scene, this.edges, this.parked);
     this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
@@ -136,6 +136,11 @@ class App {
       else { const uv = new Float32Array(n * 2), p = sl(b.pos, 3); for (let i = 0; i < n; i++) { uv[i * 2] = (p[i * 3] - t.i * 256 + 16) / 288; uv[i * 2 + 1] = (p[i * 3 + 2] - t.j * 256 + 16) / 288; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
       const m = new THREE.Mesh(g, wall ? wm : roofMaterial(this.lo[k >> 1])); m.castShadow = m.receiveShadow = true; if (!wall) t.roof = m; this.scene.add(m);
     });
+  }
+  lettering() {     // Schriftzug am Restaurant Rütli, an der laengsten Strassenwand
+    const G = this.houses.groups.filter(g => g.ov === 1 && g.nz < -.6).sort((a, b) => b.len - a.len)[0]; if (!G) return; const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const x = c.getContext('2d'); x.font = 'italic 600 62px Georgia, "Times New Roman", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#4a2a14'; x.fillText('Restaurant Rütli', 512, 50);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const w = Math.min(6.4, G.len * .75), m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 96 / 1024), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+    const u = G.len / 2; m.position.set(G.ox - G.nz * u + G.nx * .02, G.oy + 2.74, G.oz + G.nx * u + G.nz * .02); m.rotation.y = Math.atan2(G.nx, G.nz); this.scene.add(m);
   }
   water() {
     for (let k = 0; k < 3; k++) { const v = this.world.water.filter(w => w.t === k).flatMap(w => w.v); if (!v.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); const mt = waterMaterial(k); mt.side = THREE.DoubleSide; const m = new THREE.Mesh(g, mt); m.receiveShadow = true; this.scene.add(m); }

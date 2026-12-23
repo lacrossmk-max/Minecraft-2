@@ -66,6 +66,7 @@ Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`
 - **Steuerung Desktop:** WASD, Maus, Shift rennen, Leertaste springen, E Auto, F fliegen, B Ball, V Cockpit, M Karte und Menü
 - **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
 - **Grafikstufen:** Niedrig, Mittel (Standard am Handy), Hoch (Standard am PC), Ultra (nur für starke Grafikkarten)
+- **Nach Fotos eingefärbt:** Restaurant Rütli (Sandstein, Holzgiebel) und drei weitere Häuser; Fotos dienten nur als Vorlage
 - **Nahdetail:** Fensterläden mit Lamellen, Simse, Balkone, Dachrinnen und Fallrohre, Firstziegel, Kamine, Laternen, Bänke, Hydranten und Hecken aus einzelnen Blättern als echte Geometrie; Putz, Holz, Beton und Blech mit Relief, Rissen und Schmutz
 - **Licht:** weiche Sonnenschatten, Umgebungsverdeckung, Sonnenstrahlen, Überstrahlen, automatische Belichtung, Räume hinter den Fenstern
 - Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 52 MB)

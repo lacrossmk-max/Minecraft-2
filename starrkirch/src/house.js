@@ -6,6 +6,7 @@ import { Parts, bar, PAINT, WOOD, CONCRETE, ZINC, TILE, GLASS, BOX, CYL, GUTTER,
 const F = new Float32Array(1), I = new Uint32Array(F.buffer), bits = v => { F[0] = v; return I[0]; };
 export function h21(x, y) { let a = bits(x + 1.5), b = bits(y + 1.5); a = Math.imul(a, 1664525) + 1013904223 >>> 0; b = Math.imul(b, 1664525) + 1013904223 >>> 0; a = a + Math.imul(b, 1664525) >>> 0; b = b + Math.imul(a, 1664525) >>> 0; a = (a ^ a >>> 16) >>> 0; b = (b ^ b >>> 16) >>> 0; a = a + Math.imul(b, 1664525) >>> 0; return ((a ^ a >>> 16) & 0xffffff) / 16777216; }
 const fr = v => v - Math.floor(v), C = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace), hash = (x, z) => fr(Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5453);
+const OWN = [0, [224, 196, 142], [240, 156, 104], [234, 212, 134], [240, 241, 242]];
 const PL = [[.30, 236, 233, 224], [.46, 243, 239, 228], [.60, 232, 219, 190], [.70, 214, 211, 203], [.78, 233, 208, 158], [.85, 226, 192, 166], [.91, 196, 200, 200], [.96, 188, 150, 122], [2, 158, 170, 150]];
 
 export function wallGroups(b, n) {
@@ -14,7 +15,7 @@ export function wallGroups(b, n) {
     if (b.kind[i * 2] >= 100) continue; let nx = b.nor[i * 3], nz = b.nor[i * 3 + 2]; const l = Math.hypot(nx, nz); if (l < 60) continue; nx /= l; nz /= l;
     const u = b.wall[i * 4] / 100, v = b.wall[i * 4 + 1] / 100, ox = b.pos[i * 3] + nz * u, oy = b.pos[i * 3 + 1] - v, oz = b.pos[i * 3 + 2] - nx * u, k = b.wall[i * 4 + 2] + ',' + b.wall[i * 4 + 3] + ',' + b.kind[i * 2] + ',' + b.kind[i * 2 + 1];
     let L = map.get(k); if (!L) map.set(k, L = []); let g = L.find(g => Math.abs(g.ox - ox) + Math.abs(g.oz - oz) < .2 && g.nx * nx + g.nz * nz > .99);
-    if (!g) { g = { ox, oy, oz, nx, nz, len: b.wall[i * 4 + 2] / 100, eave: b.wall[i * 4 + 3] / 100, kd: b.kind[i * 2], seed: b.kind[i * 2 + 1], t: [] }; L.push(g); out.push(g); }
+    if (!g) { g = { ox, oy, oz, nx, nz, len: b.wall[i * 4 + 2] / 100, eave: b.wall[i * 4 + 3] / 100, kd: b.kind[i * 2] % 20, ov: b.kind[i * 2] / 20 | 0, seed: b.kind[i * 2 + 1], t: [] }; L.push(g); out.push(g); }
     g.t.push([0, 1, 2].flatMap(q => [b.wall[(i + q) * 4] / 100, b.wall[(i + q) * 4 + 1] / 100]));
   }
   return out;
@@ -48,10 +49,10 @@ export function buildHouses(world, scene, q, photo) {
     const at = (u, v, w) => [g.ox - nz * u + nx * w, g.oy + v, g.oz + nx * u + nz * w], sc = (a, k) => [a[0] * k, a[1] * k, a[2] * k], N = [nx, 0, nz];
     const put = (sh, t, u, v, w, sx, sy, sz, c, m) => { const p = at(u, v, w); P.add(sh, t, p[0], p[1], p[2], sc(X, sx), [0, sy, 0], sc(N, sz), c, m); };
     const rod = (t, u0, v0, w0, u1, v1, w1, d, c, m) => { const a = at(u0, v0, w0), e = at(u1, v1, w1); bar(P, CYL, t, a, e, d, d, c, m); };
-    const pc = PL.find(p => fr(s * 7.31) < p[0]), wallC = C(pc[1], pc[2], pc[3]), trim = wallC.clone().lerp(new THREE.Color(1, 1, 1), .35).multiplyScalar(.95), wood0 = kind === 0 && s4 > .86 && eave > 4.5;
+    const pc = PL.find(p => fr(s * 7.31) < p[0]), wallC = C(...(g.ov ? OWN[g.ov] : pc.slice(1))), trim = wallC.clone().lerp(new THREE.Color(1, 1, 1), .35).multiplyScalar(.95), wood0 = kind === 0 && s4 > .86 && eave > 4.5;
     for (let u = 0; u <= len; u += 6) { const p = at(Math.min(u, len), 0, 0), k = key(p[0], p[2]); (byCell.get(k) || byCell.set(k, new Set()).get(k)).add(g); }
     if (kind > 4.5) continue;
-    const shut = kind === 0 && s3 < .5, sco = s4 < .3 ? C(62, 92, 70) : s4 < .5 ? C(112, 74, 48) : s4 < .68 ? C(128, 48, 42) : C(110, 124, 136), metalSill = s2 > .45;
+    const shut = kind === 0 && s3 < .5, sco = g.ov === 2 ? C(228, 230, 230) : s4 < .3 ? C(62, 92, 70) : s4 < .5 ? C(112, 74, 48) : s4 < .68 ? C(128, 48, 42) : C(110, 124, 136), metalSill = s2 > .45;
     for (const w of list) {
       const { cx, v0, v1, id } = w, h = v1 - v0, mv = (v0 + v1) / 2;
       if (!w.tall) { put(BOX, 1, cx, v0 - .035, .045, w.w + .2, metalSill ? .022 : .065, .15, metalSill ? zinc : conc, metalSill ? ZINC : CONCRETE); if (metalSill) for (const e of [-1, 1]) put(BOX, 2, cx + e * (w.w / 2 + .1), v0 - .02, .045, .012, .05, .15, zinc, ZINC); }
@@ -95,7 +96,7 @@ export function buildHouses(world, scene, q, photo) {
       }
     }
   }
-  roofs(world, P, byCell, key, photo, { zinc, copper, conc, dark }); return P;
+  roofs(world, P, byCell, key, photo, { zinc, copper, conc, dark }); P.groups = G; return P;
 }
 
 function roofs(world, P, byCell, key, photo, K) {
