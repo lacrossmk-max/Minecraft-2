@@ -1,0 +1,5 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const p=await b.newPage({viewport:{width:320,height:200}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('http://localhost:8123/starrkirch/?q=low');await p.waitForFunction(()=>window.app&&app.frames>1,null,{timeout:60000});
+console.log(await p.evaluate(()=>{const a=app,P=a.phys,o={};a.renderer.setAnimationLoop(null);const sim=s=>{for(let i=0;i<s*60;i++)a.tick(1/60)};const C=P.dyn.slice(0,6),m=()=>C.map(c=>c.mesh.position.clone()),d=q=>C.map((c,i)=>+c.mesh.position.distanceTo(q[i]).toFixed(2));
+a.goto(880.4,1016,180);sim(1);let q=m();a.K.KeyW=1;a.K.ShiftLeft=1;sim(2.5);a.K.KeyW=a.K.ShiftLeft=0;o.push=d(q);
+for(const [n] of [1].entries()){const r=[];for(const [nm,x,z,h] of [['x',342,2535,0],['y',330,2716,0],['w',540,1700,0]]){const f=a.free(x,z);a.goto(...f,h);sim(1);r.push([nm,f.map(v=>+v.toFixed(0)),P.grounded,+(a.pos.y-a.world.height(a.pos.x,a.pos.z)).toFixed(2)])}o.places=r}return JSON.stringify(o)}));await b.close()})()

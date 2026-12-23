@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:200,height:120}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('http://localhost:8123/starrkirch/?q=low');await p.waitForFunction(()=>window.app&&app.phys,null,{timeout:70000});
+console.log(await p.evaluate(()=>({weg:app.world.kleinWeg,von:app.world.klein.o.length,solids:app.world.solids.length})));await b.close()})()

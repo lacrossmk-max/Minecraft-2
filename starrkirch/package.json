@@ -1,0 +1,7 @@
+{
+  "name": "starrkirch-wil-3d",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=app.js --legal-comments=none" },
+  "devDependencies": { "@dimforge/rapier3d-compat": "0.21.0", "esbuild": "0.28.2", "three": "0.188.0" }
+}

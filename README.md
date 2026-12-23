@@ -54,6 +54,33 @@ python3 -m http.server 8000
 - **PWA:** offline spielbar, als App installierbar
 - Einstellungen: Sichtweite, Empfindlichkeit, Sound, Vollbild
 
+## 🏘️ Starrkirch-Wil in 3D (`starrkirch/`)
+
+Eine zweite, eigenständige Seite: die Gemeinde Starrkirch-Wil (SO) als begehbare 3D-Umgebung mit Physik.
+Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`.
+
+- **Echt vermessen:** Gelände (Laserscan), Luftbild, 1630 Gebäude mit Dachform, Position und Höhe von rund 25 000 Bäumen, Strassennamen
+- **Aus Luftbild und OpenStreetMap abgeleitet:** Strassen mit gemessener Breite, Trottoirs, Randsteine, Markierungen, Treppen, Gleise, Leitungen; Standort und Farbe von 821 parkierten Autos
+- **Nachempfunden:** Fassaden (Farben, Fenster, Türen, Balkone, Kamine), Baumarten, Automodelle, ein Teil der Verkehrsschilder. Ausser dem Restaurant Rütli sind Gebäude nicht betretbar.
+- **Physik (Rapier):** Laufen, Springen, fahrbare Autos (auch jedes parkierte), Bälle, Kisten, Kollision mit Gelände, Häusern und Bäumen
+- **Steuerung Desktop:** WASD, Maus, Shift rennen, Leertaste springen, E Auto, F fliegen, B Ball, V Cockpit, M Karte und Menü
+- **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
+- **Grafikstufen:** Niedrig, Mittel (Standard am Handy), Hoch (Standard am PC), Ultra (nur für starke Grafikkarten)
+- **Restaurant Rütli begehbar:** Gaststube, Küche, Säli, WC, Lager, Treppenhaus, Wohnung und Studio mit Einrichtung, sich öffnenden Türen und beweglichen Stühlen (`src/ruetli.js`, Baukasten und Raumlicht in `src/kit3d.js`). Grundriss und Möbel sind nach Fotos und Gebäudehülle entworfen, nicht vermessen
+- **Nach Fotos gebaut:** 269 Adressen bekommen Farbe, Stockwerke, Fensterläden, Verkleidung und Balkone aus einer Tabelle (`src/fotohaus.js`, Umrisse in `src/umriss.js`, erzeugt mit `tools/umriss.py`). Zäune, Mauern, Gauben, Tankstelle, Bäckerei und Kirchenportal stehen in `src/strassenrand.js`. Fotos dienten nur als Vorlage, Masse sind geschätzt
+- **Kleine Dinge:** 443 Dachfenster und 48 Solarfelder sind im Luftbild erkannt (`tools/detect_roof.py`, `assets/dach.json`). Briefkästen, Tonnen, Container, Anhänger, Wohnwagen, Beete, Kübel, Velos und Gartentische setzt `tools/kleinteile.py` auf freie Plätze, dazu 21 gepflasterte Vorplätze (`assets/klein.json`, gebaut in `src/kleinteile.js`). Auffällige Stücke folgen Fotos, die übrigen sind nach Hausgrösse verteilt.
+- **Nahdetail:** Fensterläden mit Lamellen, Simse, Balkone, Dachrinnen und Fallrohre, Firstziegel, Kamine, Laternen, Bänke, Hydranten und Hecken aus einzelnen Blättern als echte Geometrie; Putz, Holz, Beton und Blech mit Relief, Rissen und Schmutz
+- **Licht:** weiche Sonnenschatten, Umgebungsverdeckung, Sonnenstrahlen, Überstrahlen, automatische Belichtung, Räume hinter den Fenstern
+- Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 52 MB)
+
+Bauen nach Änderungen an `starrkirch/src/`: `cd starrkirch && npm install && npm run build` (erzeugt `app.js`).
+Weltdaten neu erzeugen: siehe Kopfzeilen der Skripte in `tools/`. Für die Weiterarbeit: `UEBERGABE.md`.
+Reihenfolge: `build_starrkirch.py`, `detect_cars.py`, `build_roads.py`, `erase_cars.py` (entfernt die flachen Autos aus dem Luftbild).
+
+**Datenquellen:** © swisstopo (swissALTI3D, swissSURFACE3D, SWISSIMAGE, swissBUILDINGS3D 3.0);
+© OpenStreetMap-Mitwirkende (ODbL), direkt und über Overture Maps; Fernrelief: AWS Terrain Tiles;
+Baummodelle und Texturen: [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT). Es sind keine Google-Bilder enthalten.
+
 ## 🔧 Technik
 
 - Reines HTML/CSS/JavaScript + [three.js](https://threejs.org) (lokal in `lib/` enthalten, keine Internetverbindung nötig)
