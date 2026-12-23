@@ -40,9 +40,10 @@ function shapes() {
 function material(shape) {
   const m = new THREE.MeshStandardMaterial({ roughness: .7, metalness: 0, side: THREE.DoubleSide, vertexColors: shape === FLORA });
   m.onBeforeCompile = s => {
-    s.vertexShader = 'attribute float aM; varying float vM; varying vec3 vL, vHs, vNl, vWp; varying float vSeed;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+    s.vertexShader = (shape === FLORA ? 'varying vec3 vIc, vRc;\n' : '') + 'attribute float aM; varying float vM; varying vec3 vL, vHs, vNl, vWp; varying float vSeed;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+      ${shape === FLORA ? 'vIc = instanceColor; vRc = color;' : ''}
       vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vL = position * sc; vHs = sc * .5; vNl = normal; vM = aM; vSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.98, 78.23))) * 437.5); vWp = (instanceMatrix * vec4(position, 1.)).xyz;`);
-    s.fragmentShader = `varying float vM; varying vec3 vL, vHs, vNl, vWp; varying float vSeed; float gH, cR, cM; vec3 gB;\n${NOISE}${BUMP}
+    s.fragmentShader = `${shape === FLORA ? 'varying vec3 vIc, vRc;' : ''} varying float vM; varying vec3 vL, vHs, vNl, vWp; varying float vSeed; float gH, cR, cM; vec3 gB;\n${NOISE}${BUMP}
       float tri(vec3 p, vec3 n){ n = abs(n); return n.x > n.y && n.x > n.z ? vn(p.zy) : n.y > n.z ? vn(p.xz) : vn(p.xy); }\n` + s.fragmentShader
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         vec3 c = diffuseColor.rgb; float dist = length(vWp - cameraPosition), nk = 1. - smoothstep(4., 18., dist); gH = 0.; cR = .6; cM = 0.; gB = vec3(0.);
@@ -63,7 +64,7 @@ function material(shape) {
           c *= .75 + .3 * g1 + .25 * (g3 - .5); float li = smoothstep(.66, .74, tri(p * 26., vNl)) * smoothstep(.4, .7, tri(p * 3.1, vNl)); c = mix(c, mix(vec3(.42, .42, .32), vec3(.45, .33, .07), step(.6, vSeed)), li * .75); gH = (.0012 * g3 + .0014 * g2 + .0015 * li) * nk; cR = .9;
         } else { cR = .06; c *= .9; }
         c *= mix(1., .8 + .2 * smoothstep(0., .5, vL.y / max(vHs.y, .001) + 1.), step(vM, 3.5) * .6);
-        ${shape === FLORA ? 'c = vColor.rgb * (.75 + .5 * g2); cR = .7; gH = 0.;' : ''}
+        ${shape === FLORA ? 'bool bl = vRc.r > vRc.g * 1.15; c = vM < .5 ? vColor.rgb : vM < 1.5 ? vIc * (bl ? 1.35 : .85) : bl ? vIc : vRc; c *= .75 + .5 * g2; cR = .7; gH = 0.;' : ''}
         diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cM;')
       .replace('#include <normal_fragment_maps>', 'if (dot(gB, gB) > 0.) { vec3 e1 = dFdx(vL), e2 = dFdy(vL), v1 = dFdx(-vViewPosition), v2 = dFdy(-vViewPosition); vec3 fn = normalize(vNl); mat3 A = mat3(e1, e2, fn), V = mat3(v1, v2, normal * (gl_FrontFacing ? 1. : 1.)); float dt = determinant(A); if (abs(dt) > 1e-14) normal = normalize(normal + (V * (inverse(A) * gB)) * 1.); } normal = bump(normal, -vViewPosition, gH, 1.);');

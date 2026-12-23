@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { World, PLACES, A } from './data.js';
+import { kleinteile } from './kleinteile.js';
 import { groundMaterial, roofMaterial, wallMaterial, waterMaterial, farMaterial, U } from './materials.js';
 import { Vegetation } from './vegetation.js';
 import { Physics, R } from './physics.js';
@@ -39,7 +40,7 @@ class App {
     this.world = new World(); await this.world.load(p => bar(p * .5));
     say('Lade Luftbilder und Texturen …'); await this.textures(p => bar(.5 + p * .3));
     say('Baue Starrkirch-Wil auf …'); await new Promise(f => setTimeout(f, 20));
-    this.sky(); this.terrain(); this.buildings(); this.water(); this.houses = buildHouses(this.world, this.scene, Q, this.photo()); U.balc.value = 150 * this.houses.k; this.lettering(); furniture(this.world, this.scene, this.houses); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst, this.houses); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene, this.houses); strassenrand(this.world, this.houses, this.scene); this.houses.finish(); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
+    this.sky(); this.terrain(); this.buildings(); this.water(); this.houses = buildHouses(this.world, this.scene, Q, this.photo()); U.balc.value = 150 * this.houses.k; this.lettering(); furniture(this.world, this.scene, this.houses); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst, this.houses); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene, this.houses); strassenrand(this.world, this.houses, this.scene); kleinteile(this.world, this.houses, this.scene); this.houses.finish(); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
     this.veg = new Vegetation(this.world, this.tex, this.scene, r, Q); bar(.94);
     this.phys = new Physics(); await this.phys.init(this.world, this.scene, this.edges, this.parked);
     this.ruetli = new Ruetli(this.scene, this.phys, Q, R, Q.aniso); this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
