@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 export const U = { time: { value: 0 }, night: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, sky: { value: new THREE.Color() }, hor: { value: new THREE.Color() } };   // gemeinsame Uniforms
 
-const NOISE = /* glsl */`
+export const NOISE = /* glsl */`
 float h21(vec2 p){ uvec2 q = floatBitsToUint(p + 1.5); q = q * 1664525u + 1013904223u; q.x += q.y * 1664525u; q.y += q.x * 1664525u; q ^= q >> 16u; q.x += q.y * 1664525u; return float((q.x ^ (q.x >> 16u)) & 0xffffffu) / 16777216.; }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -11,7 +11,7 @@ float fbm(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.25 + vn(p*4.1+3.)*.125 + vn(
 `;
 
 // Oberflaechenrelief aus einer Hoehe in Metern
-const BUMP = /* glsl */`
+export const BUMP = /* glsl */`
 vec3 bump(vec3 n, vec3 p, float h, float k){ vec3 a = dFdx(p), b = dFdy(p); vec3 r1 = cross(b, n), r2 = cross(n, a); float det = dot(a, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k; float l = abs(det); float m = length(g) / max(l, 1e-9); g *= m > 1.4 ? 1.4 / m : 1.; return normalize(l * n - g); }
 `;
 // Einfache Himmels- und Horizontspiegelung fuer Glas und Wasser
@@ -64,10 +64,10 @@ export function groundMaterial(map, tex, world) {
         float grain = clamp((s1.r * .7 + s2.r * .3) * 1.7 - .5, 0., 1.6);
         float hard = mk.g * (1. - gr);
         float hk = hard * (1. - smoothstep(9., 48., dist));
-        o *= mix(1., .62 + .78 * grain, hk);
+        float chip = smoothstep(.62, .95, s1.r); o *= mix(1., (.5 + .8 * pow(grain, 1.3)) * (.82 + .36 * texture2D(tS, vW.xz * 4.1).r), hk); o += vec3(.09, .088, .083) * chip * s1.a * hk;
         // Haarrisse und Flickstellen
         vec2 cq = vW.xz * .42 + n2 * .5; float cr = abs(vn(cq) - .5) + abs(vn(cq * 2.1 + 5.) - .5) * .35; o *= 1. - .42 * hk * (1. - smoothstep(.004, .017, cr)) * smoothstep(.42, .58, n1);
-        gN += ((s1.gb - .502) * 1.5 + (s2.gb - .502) * .8) * hk;
+        gN += ((s1.gb - .502) * 2. + (s2.gb - .502) * .9) * hk;
         float gk = nearK * (1. - mk.g), ge = 1. / 512.; if (gk > .01) { vec2 du = vW.xz * .31; vec2 gg = vec2(dot(texture2D(tG, gu + vec2(ge * 2., 0.)).rgb - texture2D(tG, gu - vec2(ge * 2., 0.)).rgb, vec3(1.)), dot(texture2D(tG, gu + vec2(0., ge * 2.)).rgb - texture2D(tG, gu - vec2(0., ge * 2.)).rgb, vec3(1.))) * 2.2 * gr * (1. - under);
           gg += vec2(dot(texture2D(tD, du + vec2(ge * 2., 0.)).rgb - texture2D(tD, du - vec2(ge * 2., 0.)).rgb, vec3(1.)), dot(texture2D(tD, du + vec2(0., ge * 2.)).rgb - texture2D(tD, du - vec2(0., ge * 2.)).rgb, vec3(1.))) * 2. * under; gN += gg * gk; }
         gR = mix(1., .8 - .16 * s1.a, mk.g * (1. - gr));
@@ -305,4 +305,3 @@ export function farMaterial(map, world) {
   };
   return m;
 }
-export { NOISE };

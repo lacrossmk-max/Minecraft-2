@@ -60,19 +60,21 @@ Eine zweite, eigenständige Seite: die Gemeinde Starrkirch-Wil (SO) als begehbar
 Aufrufbar über den Knopf im Startbildschirm oder direkt unter `…/starrkirch/`.
 
 - **Echt vermessen:** Gelände (Laserscan), Luftbild, 1630 Gebäude mit Dachform, Position und Höhe von rund 25 000 Bäumen, Strassennamen
-- **Nachempfunden:** Fassaden (Farben, Fenster, Türen), Baumarten, Autos. Gebäude sind nicht betretbar.
-- **Physik (Rapier):** Laufen, Springen, fahrbare Autos, Bälle, Kisten, Kollision mit Gelände, Häusern und Bäumen
+- **Aus Luftbild und OpenStreetMap abgeleitet:** Strassen mit gemessener Breite, Trottoirs, Randsteine, Markierungen, Treppen, Gleise, Leitungen; Standort und Farbe von 821 parkierten Autos
+- **Nachempfunden:** Fassaden (Farben, Fenster, Türen), Baumarten, Automodelle, ein Teil der Verkehrsschilder. Gebäude sind nicht betretbar.
+- **Physik (Rapier):** Laufen, Springen, fahrbare Autos (auch jedes parkierte), Bälle, Kisten, Kollision mit Gelände, Häusern und Bäumen
 - **Steuerung Desktop:** WASD, Maus, Shift rennen, Leertaste springen, E Auto, F fliegen, B Ball, V Cockpit, M Karte und Menü
 - **Steuerung Handy:** links ziehen = laufen, rechts wischen = umsehen, Knöpfe für Springen, Auto, Ball, Fliegen
 - **Grafikstufen:** Niedrig, Mittel (Standard am Handy), Hoch (Standard am PC), Ultra (nur für starke Grafikkarten)
 - **Licht:** weiche Sonnenschatten, Umgebungsverdeckung, Sonnenstrahlen, Überstrahlen, automatische Belichtung, Räume hinter den Fenstern
-- Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 50 MB)
+- Braucht Internet: rund 7 bis 10 MB beim Start, unterwegs werden weitere Luftbilder nachgeladen (höchstens rund 52 MB)
 
 Bauen nach Änderungen an `starrkirch/src/`: `cd starrkirch && npm install && npm run build` (erzeugt `app.js`).
 Weltdaten neu erzeugen: siehe Kopfzeilen der Skripte in `tools/`.
+Reihenfolge: `build_starrkirch.py`, `detect_cars.py`, `build_roads.py`, `erase_cars.py` (entfernt die flachen Autos aus dem Luftbild).
 
 **Datenquellen:** © swisstopo (swissALTI3D, swissSURFACE3D, SWISSIMAGE, swissBUILDINGS3D 3.0);
-© OpenStreetMap-Mitwirkende (ODbL) über Overture Maps; Fernrelief: AWS Terrain Tiles;
+© OpenStreetMap-Mitwirkende (ODbL), direkt und über Overture Maps; Fernrelief: AWS Terrain Tiles;
 Baummodelle und Texturen: [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT). Es sind keine Google-Bilder enthalten.
 
 ## 🔧 Technik

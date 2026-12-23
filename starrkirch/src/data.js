@@ -11,10 +11,10 @@ export const json = n => fetch(A + n + '.json').then(r => r.json());
 
 export class World {
   async load(progress) {
-    let done = 0; const step = p => p.then(v => { progress(++done / 7); return v; });
-    const [meta, ter, bld, tr, tm, tmj, far] = await Promise.all([
+    let done = 0; const step = p => p.then(v => { progress(++done / 8); return v; });
+    const [meta, ter, bld, tr, tm, tmj, far, rds] = await Promise.all([
       step(json('world')), step(bin('terrain')), step(bin('buildings')), step(bin('trees')),
-      step(bin('treemodels')), step(json('treemodels')), step(bin('far'))]);
+      step(bin('treemodels')), step(json('treemodels')), step(bin('far')), step(bin('roads'))]); this.roadBuf = rds;
     Object.assign(this, meta);
     // Gelaende: 2-m-Gitter, Zentimeter, Differenzen
     const nx = this.nx = this.w / 2 + 1, nz = this.nz = this.h / 2 + 1;

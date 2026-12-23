@@ -4,7 +4,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 const R = RAPIER;
 export class Physics {
-  async init(world, scene) {
+  async init(world, scene, edges, parked) {
+    this.parked = parked;
     await R.init();
     this.W = world; this.scene = scene;
     const w = this.w = new R.World({ x: 0, y: -9.81, z: 0 }); w.timestep = 1 / 60;
@@ -15,6 +16,7 @@ export class Physics {
     // Gebaeude als Dreiecksnetz
     const n = world.nb, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
     w.createCollider(R.ColliderDesc.trimesh(world.b.pos, idx).setFriction(.8));
+    if (edges && edges.i.length) w.createCollider(R.ColliderDesc.trimesh(Float32Array.from(edges.v), Uint32Array.from(edges.i)).setFriction(1));    // Trottoirs, Treppen, Gleisbett
     // unsichtbarer Rand
     const wall = (x, z, a, b) => w.createCollider(R.ColliderDesc.cuboid(a, 400, b).setTranslation(x, 200, z));
     wall(-1, world.h / 2, 3, world.h); wall(world.w + 1, world.h / 2, 3, world.h); wall(world.w / 2, -1, world.w, 3); wall(world.w / 2, world.h + 1, world.w, 3);
@@ -47,10 +49,12 @@ export class Physics {
   }
 
   // Baumstaemme und Laternen nur in der Umgebung als Kollisionskoerper fuehren
-  refresh(x, z) {
-    if ((x - this.tp[0]) ** 2 + (z - this.tp[1]) ** 2 < 64) return;
+  refresh(x, z, force) {
+    if (!force && (x - this.tp[0]) ** 2 + (z - this.tp[1]) ** 2 < 64) return;
     this.tp = [x, z]; for (const c of this.trunks) this.w.removeCollider(c, false); this.trunks = [];
     for (const t of this.W.treesNear(x, z, 38)) if (t.k !== 2) this.trunks.push(this.w.createCollider(R.ColliderDesc.cylinder(2.5, Math.min(.5, .05 + t.h * .014)).setTranslation(t.x, t.y + 2, t.z)));
+    if (this.parked) for (const c of this.parked.cars) if (!c.gone && (c.x - x) ** 2 + (c.z - z) ** 2 < 2500) { const h = c.type === 2 ? .85 : .62; this.trunks.push(this.w.createCollider(R.ColliderDesc.cuboid(.87, h, 2.08 * c.k).setTranslation(c.x, c.y - .35 + h, c.z).setRotation(c.q).setFriction(.4))); }
+    for (const s of [...this.W.tsigns, ...this.W.lights]) if ((s[1] - x) ** 2 + (s[3] - z) ** 2 < 1500) this.trunks.push(this.w.createCollider(R.ColliderDesc.cylinder(1.4, .05).setTranslation(s[1], s[2] + 1.4, s[3])));
     for (const l of this.W.lamps) if ((l[0] - x) ** 2 + (l[2] - z) ** 2 < 1500) this.trunks.push(this.w.createCollider(R.ColliderDesc.cylinder(3, .08).setTranslation(l[0], l[1] + 3, l[2])));
   }
 

@@ -1,59 +1,11 @@
-// Auto, Laternen, Baenke, Schilder und andere Strassenmoebel
+// Laternen, Baenke, Schilder und andere Strassenmoebel
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const std = (color, roughness = .6, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 export const LIGHTS = { lamp: std(0xfff2d8, .4, 0, { emissive: 0xffc98a, emissiveIntensity: 0 }), head: std(0xf4f6f8, .15, .1, { emissive: 0xfff4e0, emissiveIntensity: 0 }), tail: std(0x8a0c0c, .3, 0, { emissive: 0xff1a10, emissiveIntensity: .1 }) };
 
-// Karosserie als Schale: Querschnitte entlang der Laengsachse
-function shell(sections, n = 14) {
-  const v = [], idx = [];
-  for (const [z, w, y0, y1, tum, e = 3.4] of sections) for (let i = 0; i <= n; i++) {
-    const a = -.12 + (Math.PI + .24) * i / n, c = Math.cos(a), s = Math.sin(a), sx = Math.sign(c) * Math.abs(c) ** (2 / e), sy = Math.max(0, Math.sign(s) * Math.abs(s) ** (2 / e));
-    v.push(sx * w * (1 - tum * sy), y0 + (y1 - y0) * sy, z);
-  }
-  const m = n + 1; for (let s = 0; s < sections.length - 1; s++) for (let i = 0; i < n; i++) { const a = s * m + i, b = a + m; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-  for (const s of [0, sections.length - 1]) { const o = v.length / 3, q = sections[s]; v.push(0, (q[2] + q[3]) / 2, q[0]); for (let i = 0; i < n; i++) idx.push(...(s ? [o, s * m + i, s * m + i + 1] : [o, i + 1, i])); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
-
-export const SHINY = [];   // bekommen eine kraeftigere Himmelsspiegelung
-export function makeCar(color) {
-  const car = new THREE.Group(), paint = new THREE.MeshPhysicalMaterial({ color, roughness: .32, metalness: .45, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x0b0f12, roughness: .03, metalness: .1, clearcoat: 1, side: THREE.DoubleSide }), dark = std(0x141516, .75), chrome = std(0xc8ccd0, .18, 1);
-  SHINY.push([paint, .55], [glass, .9], [chrome, 1.3]);
-  const add = (g, m, x = 0, y = 0, z = 0, p = car) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
-  // Unterkoerper
-  add(shell([[-2.12, .74, -.12, .38, .05], [-2.02, .84, -.2, .52, .06], [-1.6, .89, -.22, .57, .06], [-.6, .9, -.22, .57, .05], [.7, .9, -.22, .55, .05], [1.35, .89, -.22, .5, .07], [1.85, .84, -.2, .4, .1], [2.08, .72, -.14, .24, .1]]), paint);
-  // Kabine: Glas, darueber lackiertes Dach
-  add(shell([[-1.78, .72, .5, .56, .05], [-1.32, .78, .5, .98, .17], [-.8, .79, .5, 1.08, .2], [.1, .79, .5, 1.08, .2], [.52, .78, .5, .98, .18], [1.18, .72, .46, .52, .05]]), glass);
-  add(shell([[-1.3, .64, .97, 1.0, .1], [-1.0, .67, .99, 1.075, .12], [-.2, .68, .99, 1.1, .12], [.3, .66, .98, 1.06, .12], [.5, .63, .96, .99, .1]]), paint);
-  for (const s of [-1, 1]) {
-    for (const [z, a] of [[-.32, .03]]) { const b = add(new THREE.BoxGeometry(.04, .56, .1), paint, s * .725, .78, z); b.rotation.z = s * .27; }
-    for (const [z, rx, l] of [[.86, -.93, .74], [-1.5, .82, .62]]) { const b = add(new THREE.BoxGeometry(.055, l, .075), paint, s * .69, .77, z); b.rotation.set(rx, 0, s * .16); }
-    add(new RoundedBoxGeometry(.2, .13, .1, 2, .04), paint, s * .97, .62, .62);
-    add(new RoundedBoxGeometry(.34, .13, .16, 2, .05), LIGHTS.head, s * .62, .2, 1.96).rotation.y = s * .35;
-    add(new RoundedBoxGeometry(.3, .13, .1, 2, .04), LIGHTS.tail, s * .62, .34, -2.05).rotation.y = -s * .25;
-    add(new THREE.BoxGeometry(.01, .02, .16), chrome, s * .905, .36, .02); add(new THREE.BoxGeometry(.01, .02, .16), chrome, s * .9, .36, -.95);
-    add(new THREE.BoxGeometry(.03, .1, 2), dark, s * .89, -.2, 0);
-    for (const z of [.72, -.36]) add(new THREE.BoxGeometry(.006, .62, .012), dark, s * .898, .18, z);
-  }
-  add(new RoundedBoxGeometry(1.0, .2, .08, 2, .03), dark, 0, .02, 2.03); add(new RoundedBoxGeometry(1.3, .16, .1, 2, .03), dark, 0, -.1, -2.08);
-  const plate = std(0xf2f2f0, .5); add(new THREE.BoxGeometry(.5, .11, .02), plate, 0, .14, -2.13); add(new THREE.BoxGeometry(.3, .08, .02), plate, 0, -.06, 2.09);
-  // Raeder
-  const wheels = [], tire = new THREE.TorusGeometry(.245, .092, 12, 32).rotateY(Math.PI / 2), rim = new THREE.CylinderGeometry(.215, .215, .14, 24).rotateZ(Math.PI / 2), arch = new THREE.CylinderGeometry(.4, .4, .3, 24).rotateZ(Math.PI / 2);
-  for (const [x, z] of [[.78, 1.32], [-.78, 1.32], [.78, -1.3], [-.78, -1.3]]) {
-    add(arch, dark, x * .985, -.12, z).castShadow = false;
-    const w = new THREE.Group(), sp = new THREE.Group(); w.add(sp); w.position.set(x, -.3, z); const s = Math.sign(x);
-    add(tire, std(0x17181a, .9), s * .05, 0, 0, sp); add(rim, std(0x2a2c2e, .5, .6), s * .04, 0, 0, sp);
-    for (let i = 0; i < 5; i++) { const b = add(new THREE.BoxGeometry(.03, .21, .06), std(0xb9bdc1, .28, .9), s * .115, 0, 0, sp); b.position.y = Math.cos(i * 1.2566) * .1; b.position.z = Math.sin(i * 1.2566) * .1; b.rotation.x = i * 1.2566; }
-    car.add(w); wheels.push(w);
-  }
-  return { mesh: car, wheels };
-}
-
-function inst(scene, parts, list, yaw = 0) {
+export function inst(scene, parts, list, yaw = 0) {
   if (!list.length) return;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   // in Zellen gruppieren, damit das Frustum-Culling greift
@@ -83,6 +35,20 @@ export function furniture(world, scene) {
   for (const y of [22, 27, 31.5]) for (const s of [-1, 1]) { bar(V(0, y + 1, 0), V(0, y, s * 6), .07); bar(V(0, y, 0), V(0, y, s * 6), .07); bar(V(0, y, s * 5.8), V(0, y - 1.6, s * 5.8), .08); }
   inst(scene, [[mergeGeometries(t), std(0x7d8583, .6, .5)]], F.power_tower || []);
   signs(world, scene);
+  // Picknicktische, Brunnen, Sammelstellen, Infotafeln, Velostaender, Poller
+  const wood = std(0x7a5a3a, .8), stone = std(0x9a958b, .9), green = std(0x2f5a3c, .5, .3), y = Math.PI / 2;
+  inst(scene, [[mergeGeometries([...[-.3, -.1, .1, .3].map(z => B(1.8, .05, .18, 0, .74, z)), ...[-.72, .72].map(z => B(1.8, .05, .28, 0, .45, z)), ...[-.65, .65].flatMap(x => [B(.08, .06, 1.6, x, .4, 0), B(.08, .06, .8, x, .69, 0), B(.08, .72, .08, x, .36, .32).rotateX(0), B(.08, .72, .08, x, .36, -.32)])]), wood]], F.picnic || []);
+  inst(scene, [[mergeGeometries([B(1.9, .62, .12, 0, .31, .42), B(1.9, .62, .12, 0, .31, -.42), B(.12, .62, .96, .95, .31, 0), B(.12, .62, .96, -.95, .31, 0), B(1.9, .1, .9, 0, .05, 0), B(.36, 1.5, .36, -1.25, .75, 0), B(.46, .1, .46, -1.25, 1.52, 0)]), stone], [B(1.8, .02, .78, 0, .54, 0), std(0x2c4a50, .06, .1)], [mergeGeometries([C(.025, .025, .5, 0, 0, 0).rotateZ(y).translate(-.9, 1.0, 0)]), galv]], F.fountain || [], y);
+  inst(scene, [[mergeGeometries([-1.4, 0, 1.4].map(z => B(1.1, 1.35, 1.25, 0, .72, z))), green], [mergeGeometries([-1.4, 0, 1.4].flatMap(z => [C(.17, .17, .04, 0, 0, 0, 16).rotateZ(y).translate(.57, 1.05, z - .25), C(.17, .17, .04, 0, 0, 0, 16).rotateZ(y).translate(.57, 1.05, z + .25), B(1.14, .1, 1.29, 0, 1.42, z)])), std(0x1b1d1e, .7)]], F.recycling || []);
+  inst(scene, [[mergeGeometries([B(.09, 2.1, .09, 0, 1.05, .62), B(.09, 2.1, .09, 0, 1.05, -.62), B(.3, .06, 1.6, 0, 2.12, 0)]), wood], [B(.05, .9, 1.15, .02, 1.45, 0), std(0xe9e6da, .6)], [B(.052, .5, .7, .022, 1.5, -.12), std(0x7fa06a, .6)]], F.info || []);
+  const hoop = new THREE.TorusGeometry(.35, .025, 8, 16, Math.PI).translate(0, .45, 0); inst(scene, [[mergeGeometries([-1.2, -.4, .4, 1.2].flatMap(z => [hoop.clone().translate(0, 0, z), C(.025, .025, .45, .35, .225, z), C(.025, .025, .45, -.35, .225, z)].map(g => { g = g.index ? g.toNonIndexed() : g; return g; }))), galv]], F.bikes || []);
+  inst(scene, [[C(.055, .055, .95, 0, .475, 0, 12), std(0xe8e8e4, .5)], [mergeGeometries([C(.057, .057, .12, 0, .82, 0, 12), C(.057, .057, .12, 0, .5, 0, 12)]), std(0xb8141c, .5)]], F.bollard || []);
+  // Spielplatz: Schaukel, Rutschturm, Sandkasten
+  const po = (x0, y0, z0, x1, y1, z1, r = .05) => { const v = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), g = new THREE.CylinderGeometry(r, r, v.length(), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); return g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); };
+  inst(scene, [[mergeGeometries([po(-1.7, 2.3, -3, 1.7, 2.3, -3, .06), ...[-1.7, 1.7].flatMap(x => [po(x, 2.3, -3, x * 1.15, 0, -4), po(x, 2.3, -3, x * 1.15, 0, -2)]), ...[-.6, .6].flatMap(x => [-.6, .6].map(z => po(x + 3, 0, z, x + 3, 2.6, z, .06))), B(1.4, .08, 1.4, 3, 1.3, 0), ...[-1.4, 1.4].flatMap(e => [B(2.9, .25, .14, -2, .12, e + 1), B(.14, .25, 2.9, -2 + e, .12, 1)])]), wood], [mergeGeometries([...[-.8, .8].flatMap(x => [po(x - .2, 2.3, -3, x - .2, .5, -3, .012), po(x + .2, 2.3, -3, x + .2, .5, -3, .012)]), ...[.3, .6, .9].map(h => po(3.62, h, -.4, 3.62, h, .4, .025))]), galv], [mergeGeometries([B(.46, .04, .2, -.8, .5, -3), B(.46, .04, .2, .8, .5, -3), B(.5, .05, 2.5, 0, 0, 0).rotateX(.56).translate(3, .66, 1.72), B(.05, .16, 2.5, 0, 0, 0).rotateX(.56).translate(2.74, .72, 1.72), B(.05, .16, 2.5, 0, 0, 0).rotateX(.56).translate(3.26, .72, 1.72)]), std(0xc8281e, .35)], [mergeGeometries([new THREE.ConeGeometry(1.15, .8, 4).rotateY(Math.PI / 4).translate(3, 3, 0)]), std(0x2f6f9f, .5)], [B(2.7, .1, 2.7, -2, .1, 1), std(0xcdb684, 1)]], F.playground || []);
+  // Fussballtore
+  for (const [x, yy, z, a, k] of world.goals || []) { const w = 3.66 * Math.max(.45, k), h = 2.44 * Math.max(.6, k), g = mergeGeometries([po(0, 0, -w, 0, h, -w, .06), po(0, 0, w, 0, h, w, .06), po(0, h, -w, 0, h, w, .06), po(0, h, -w, -1.4, 0, -w, .02), po(0, h, w, -1.4, 0, w, .02), po(-1.4, .03, -w, -1.4, .03, w, .02)]).rotateY(-a).translate(x, yy, z), m = new THREE.Mesh(g, std(0xf0f0ee, .4)); m.castShadow = true; scene.add(m);
+    const nv = []; for (let i = 0; i <= 24; i++) { const q = -w + i / 12 * w; nv.push(0, h, q, -1.4, 0, q); } for (let i = 0; i <= 10; i++) { const t = i / 10; nv.push(-1.4 * t, h * (1 - t), -w, -1.4 * t, h * (1 - t), w); } const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(nv, 3)); ng.rotateY(-a).translate(x, yy, z); scene.add(new THREE.LineSegments(ng, new THREE.LineBasicMaterial({ color: 0xd8d8d4, transparent: true, opacity: .55 }))); }
 }
 
 // Blaue Strassenschilder mit echtem Namen

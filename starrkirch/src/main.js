@@ -5,7 +5,10 @@ import { World, PLACES, A } from './data.js';
 import { groundMaterial, roofMaterial, wallMaterial, waterMaterial, farMaterial, U } from './materials.js';
 import { Vegetation } from './vegetation.js';
 import { Physics, R } from './physics.js';
-import { makeCar, furniture, LIGHTS, SHINY, ballTexture, crateTexture } from './props.js';
+import { buildRoads, trafficSigns, trafficLight, railways, powerLines, fences } from './roads.js';
+import { Parked } from './cars.js';
+import { makeCar, SHINY } from './carmodel.js';
+import { inst, furniture, LIGHTS, ballTexture, crateTexture } from './props.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
 import { stones } from './detail.js';
@@ -33,9 +36,9 @@ class App {
     this.world = new World(); await this.world.load(p => bar(p * .5));
     say('Lade Luftbilder und Texturen …'); await this.textures(p => bar(.5 + p * .3));
     say('Baue Starrkirch-Wil auf …'); await new Promise(f => setTimeout(f, 20));
-    this.sky(); this.terrain(); this.buildings(); this.water(); furniture(this.world, this.scene); bar(.88);
+    this.sky(); this.terrain(); this.buildings(); this.water(); furniture(this.world, this.scene); this.edges = buildRoads(this.world, this.world.roadBuf, this.lo, this.tex.stones, this.tiles, this.scene); trafficSigns(this.world, this.scene, inst); railways(this.world, this.scene, inst, this.tex.stones, this.edges); powerLines(this.world, this.scene); fences(this.world, this.scene); this.parked = new Parked(this.world, this.scene, Q); bar(.88);
     this.veg = new Vegetation(this.world, this.tex, this.scene, r, Q); bar(.94);
-    this.phys = new Physics(); await this.phys.init(this.world, this.scene);
+    this.phys = new Physics(); await this.phys.init(this.world, this.scene, this.edges, this.parked);
     this.actors(); this.audio = new Audio(); this.input(); this.menu(); this.minimap(); this.setTime(+(qs.get('t') || 17.4));
     let back = ''; try { back = sessionStorage.getItem('sw_pos') || ''; sessionStorage.removeItem('sw_pos'); } catch { /* privat */ }
     const p = (qs.get('pos') || back).split(',').map(Number);
@@ -110,8 +113,8 @@ class App {
     for (const t of this.tiles) {
       const dx = Math.max(t.i * 256 - x, 0, x - t.i * 256 - 256), dz = Math.max(t.j * 256 - z, 0, z - t.j * 256 - 256), d = Math.hypot(dx, dz);
       if (d < 170 && !t.near && !this.built) { t.near = new THREE.Mesh(this.tileGeo(t.i, t.j, 1), t.mat); t.near.receiveShadow = true; this.scene.add(t.near); this.built = true; }
-      if (t.near) { t.near.visible = d < 200; t.far.visible = !t.near.visible; }
-      if (d > 420 && t.near) { this.scene.remove(t.near); t.near.geometry.dispose(); t.near = null; t.far.visible = true; }
+      if (t.near) { t.near.visible = d < 200; t.far.visible = !t.near.visible; if (t.road) for (const m of t.road) m.visible = t.near.visible; }
+      if (d > 420 && t.near) { this.scene.remove(t.near); t.near.geometry.dispose(); t.near = null; t.far.visible = true; if (t.road) for (const m of t.road) m.visible = false; }
       const want = Q.hi && t.hasHi && d < (touch ? 60 : 200);
       if (want && !t.hi) { t.hi = 1; new THREE.TextureLoader().load(`${A}ortho/h_${t.i}_${t.j}.webp`, q => { q.flipY = false; q.colorSpace = THREE.SRGBColorSpace; q.anisotropy = Q.aniso; t.hi = q; t.mat.map = q; if (t.roof) t.roof.material.map = q; }, undefined, () => { t.hi = null; }); }
       if (t.hi && t.hi !== 1 && d > (touch ? 160 : 520)) { const l = this.lo[t.j * 6 + t.i]; t.mat.map = l; if (t.roof) t.roof.material.map = l; t.hi.dispose(); t.hi = null; }
@@ -138,7 +141,7 @@ class App {
     const P = this.phys, W = this.world; this.pos = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; P.player(800, 100, 600);
     const road = (x, z, off = 1.7) => { let best = 1e9, r; for (const n in W.streets) for (const l of W.streets[n]) for (let i = 0; i < l.length - 3; i += 2) { const mx = (l[i] + l[i + 2]) / 2, mz = (l[i + 1] + l[i + 3]) / 2, d = (mx - x) ** 2 + (mz - z) ** 2; if (d < best) { best = d; const a = Math.atan2(l[i + 2] - l[i], l[i + 3] - l[i + 1]); r = [mx - Math.cos(a) * off, mz + Math.sin(a) * off, a]; } } return r; };
     const cols = [0xa01218, 0x1d3c66, 0xe8e9ea, 0x30363a, 0x4a6b52, 0xb9bcc0];
-    [[900, 640], [870, 1030], [715, 1300], [1062, 610], [880, 1500], [845, 2690]].forEach(([x, z], i) => { const c = makeCar(cols[i]), r = road(x, z); P.car(c.mesh, c.wheels, ...r); });
+    [[900, 640], [870, 1030], [715, 1300], [1062, 610], [880, 1500], [845, 2690]].forEach(([x, z], i) => { const c = makeCar(cols[i], [4, 3, 0, 1, 3, 0][i]), r = road(x, z); P.car(c.mesh, c.wheels, ...r); });
     this.ballG = new THREE.SphereGeometry(.11, 24, 16); this.ballM = new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: .45 });
     const cg = new THREE.BoxGeometry(.7, .7, .7), cm = new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: .85 });
     const pile = (x, z) => { const y = W.height(x, z); for (const [a, b, c] of [[0, 0, 0], [.76, 0, .05], [-.76, 0, 0], [.38, 1, 0], [-.38, 1, .03], [0, 2, 0]]) P.add(new THREE.Mesh(cg, cm), R.ColliderDesc.cuboid(.35, .35, .35), { x: x + a, y: y + .45 + b * .72, z: z + c }, { density: 28, rest: .05 }); };
@@ -155,12 +158,12 @@ class App {
   goto(x, z, deg = 0) {
     if (this.car) this.leave(); const y = Math.max(this.world.height(x, z), this.phys.ray({ x, y: this.world.height(x, z) + 60, z }, { x: 0, y: -1, z: 0 }, 60) < 58.5 ? this.world.height(x, z) + 60 - this.phys.ray({ x, y: this.world.height(x, z) + 60, z }, { x: 0, y: -1, z: 0 }, 60) : 0) + 1;
     this.phys.teleport(x, y, z); this.pos.set(x, y + .72, z); this.yaw = -deg * Math.PI / 180; this.pitch = 0; this.phys.vel.set(0, 0, 0);
-    for (let i = 0; i < 12; i++) this.lod(x, z); this.veg.update(x, z, true); this.phys.refresh(x, z);
+    for (let i = 0; i < 12; i++) this.lod(x, z); this.veg.update(x, z, true); this.phys.refresh(x, z); this.parked.update(x, z, null, true);
   }
   throwBall() { const d = this.dir(), v = d.clone().multiplyScalar(13); v.y += 2.5; const m = new THREE.Mesh(this.ballG, this.ballM), o = this.phys.add(m, R.ColliderDesc.ball(.11), this.pos.clone().addScaledVector(d, .7), { density: 78, rest: .72, ld: .12, vel: v }); o.temp = true; this.audio.kick(); }
   dir() { return new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
-  nearCar() { let b = null, bd = 16; for (const c of this.phys.cars) { const d = c.mesh.position.distanceToSquared(this.pos); if (d < bd) { bd = d; b = c; } } return b; }
-  useCar() { if (this.car) return this.leave(); const c = this.nearCar(); if (!c) return; this.car = c; c.driven = true; c.b.wakeUp(); this.fly = false; this.camYaw = 0; this.pitch = -.12; this.phys.pc.setEnabled(false); this.toast('Einsteigen: WASD fahren · Leertaste Handbremse · R aufrichten · E aussteigen'); document.body.classList.add('driving'); }
+  nearCar() { let b = null, bd = 16; for (const c of this.phys.cars) { const d = c.mesh.position.distanceToSquared(this.pos); if (d < bd) { bd = d; b = c; } } return b || this.parked.closest(this.pos); }
+  useCar() { if (this.car) return this.leave(); let c = this.nearCar(); if (!c) return; if (!c.b) { const p = c; p.gone = true; const m = makeCar(p.color, p.type); c = this.phys.car(m.mesh, m.wheels, p.x, p.z, p.yaw); this.parked.update(this.pos.x, this.pos.z, null, true); this.phys.refresh(this.pos.x, this.pos.z, true); this.setTime(this.hour); } this.car = c; c.driven = true; c.b.wakeUp(); this.fly = false; this.camYaw = 0; this.pitch = -.12; this.phys.pc.setEnabled(false); this.toast('Einsteigen: WASD fahren · Leertaste Handbremse · R aufrichten · E aussteigen'); document.body.classList.add('driving'); }
   leave() {
     const c = this.car; this.car = null; c.driven = false; c.thr = 0; c.st = 0; c.hand = false; this.phys.pc.setEnabled(true); document.body.classList.remove('driving'); const s = new THREE.Vector3(1.7, .8, 0).applyQuaternion(c.mesh.quaternion).add(c.mesh.position);
     s.y = Math.max(s.y, this.world.height(s.x, s.z) + 1); this.phys.teleport(s.x, s.y, s.z); this.pos.copy(s); this.phys.vel.set(0, 0, 0); const f = new THREE.Vector3(0, 0, 1).applyQuaternion(c.mesh.quaternion); this.yaw = Math.atan2(-f.x, -f.z); this.pitch = 0; this.audio.engine(0, false);
@@ -243,7 +246,7 @@ class App {
       c.position.copy(this.pos); const w = this.fly ? 0 : Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5); c.position.y += Math.sin((this.bob || 0) * 2) * .035 * w; c.rotation.set(this.pitch, this.yaw, Math.sin(this.bob || 0) * .003 * w, 'YXZ');
     }
     const fov = 68 + (this.car ? Math.min(12, Math.abs(this.car.speed) * .35) : run && !this.fly && Math.hypot(fx, fz) > .1 ? 5 : 0); if (Math.abs(c.fov - fov) > .1) { c.fov += (fov - c.fov) * Math.min(1, dt * 6); c.updateProjectionMatrix(); }
-    P.refresh(this.pos.x, this.pos.z); this.lod(c.position.x, c.position.z); this.veg.update(c.position.x, c.position.z); this.veg.frame(c.position);
+    P.refresh(this.pos.x, this.pos.z); const fd = c.getWorldDirection(this.fd ||= new THREE.Vector3()); this.parked.update(c.position.x, c.position.z, Math.abs(fd.y) > .5 ? null : Math.atan2(-fd.x, -fd.z)); trafficLight(U.time.value); this.lod(c.position.x, c.position.z); this.veg.update(c.position.x, c.position.z); this.veg.frame(c.position);
     this.sun.position.copy(this.ld);
     this.night(dt); this.hud(dt); this.audio.ambient(this.day, dt, Math.hypot(P.vel.x, P.vel.z)); if (P.landed) { this.audio.foot(true); P.landed = 0; }
   }
